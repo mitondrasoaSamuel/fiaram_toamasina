@@ -1,0 +1,113 @@
+{
+ "people": [
+  {
+   "name": "Rakotomalala Hery",
+   "tel": "034 11 222 33",
+   "fiv": "Ambohijatovo",
+   "and": "Diakona",
+   "olo": true,
+   "info": "Mpitahiry vola taloha",
+   "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  },
+  {
+   "name": "Rasoanaivo Lalao",
+   "tel": "abc",
+   "olo": "oui"
+  },
+  {
+   "name": ""
+  }
+ ],
+ "motifs": [
+  "Rakitra",
+  "Jiro sy rano",
+  "rakitra"
+ ],
+ "ops": [
+  {
+   "date": "2026-01-05",
+   "type": "in",
+   "amt": 100000,
+   "why": "Rakitra",
+   "who": "Rakotomalala Hery"
+  },
+  {
+   "date": "10/01/2026",
+   "type": "out",
+   "amt": "30 000",
+   "why": "Jiro sy rano",
+   "who": "Rasoanaivo Lalao",
+   "sig": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  },
+  {
+   "date": "2026-01-03",
+   "type": "in",
+   "amt": 5000,
+   "why": "Fanatitra"
+  },
+  {
+   "date": "2026-01-12",
+   "type": "out",
+   "amt": 2000,
+   "why": "Taxi",
+   "cancel": "Doublon"
+  },
+  {
+   "date": "2026-02-30",
+   "type": "in",
+   "amt": 1000,
+   "why": "X"
+  },
+  {
+   "date": "2026-01-16",
+   "type": "in",
+   "amt": 7000
+  }
+ ],
+ "events": [
+  {
+   "name": "Hira fiderana 2025 (import)",
+   "date": "2025-12-24",
+   "tickets": [
+    {
+     "n": 1,
+     "price": 5000,
+     "name": "Rakotomalala Hery",
+     "tel": "0341122233",
+     "paid": true,
+     "used": true
+    },
+    {
+     "n": 2,
+     "price": 5000,
+     "name": "Randrianarisoa Paul",
+     "tel": "0329988776",
+     "and": "Mpihira",
+     "sam": "Tanora",
+     "paid": true
+    },
+    {
+     "n": 3,
+     "price": 5000,
+     "name": "Randrianarisoa Paul",
+     "sam": "Tanora"
+    },
+    {
+     "n": 5,
+     "price": 5000
+    },
+    {
+     "n": 6,
+     "price": 20000,
+     "name": "Vololona",
+     "sam": "Mpiandry",
+     "used": true
+    },
+    {
+     "n": 7,
+     "price": 20000
+    }
+   ]
+  }
+ ]
+}

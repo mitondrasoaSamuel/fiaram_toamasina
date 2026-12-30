@@ -1,0 +1,53 @@
+# Déploiement sur le VPS : l'application rejoint le réseau Docker du MySQL
+# déjà en place (/opt/databases) ; Caddy (sur l'hôte) la publie en HTTPS.
+#
+#   cp deploy/.env.vps.example deploy/.env.vps   (puis remplir)
+#   docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps up -d --build
+name: fiaram-toamasina
+
+services:
+  app:
+    build:
+      context: ..
+    image: fiaram-toamasina:latest
+    restart: unless-stopped
+    env_file: .env.vps
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@${MYSQL_HOST}:3306/${MYSQL_DATABASE}
+      SAUVEGARDE_DIR: /app/sauvegardes
+      TZ: Indian/Antananarivo
+    # Accessible seulement depuis le serveur lui-même : Caddy fait le lien avec l'extérieur.
+    ports:
+      - "127.0.0.1:${APP_PORT:-3010}:3000"
+    volumes:
+      - sauvegardes:/app/sauvegardes
+    networks:
+      - bases
+
+  # Sauvegarde complète chaque jour (30 conservées), visible dans « Import et sauvegardes ».
+  sauvegarde:
+    image: mysql:8.4
+    restart: unless-stopped
+    entrypoint: ["bash", "/scripts/sauvegarde-docker.sh"]
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PWD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      SAUVEGARDE_INTERVALLE: ${SAUVEGARDE_INTERVALLE:-86400}
+      SAUVEGARDE_GARDER: ${SAUVEGARDE_GARDER:-30}
+      TZ: Indian/Antananarivo
+    volumes:
+      - ../scripts/sauvegarde-docker.sh:/scripts/sauvegarde-docker.sh:ro
+      - sauvegardes:/sauvegardes
+    networks:
+      - bases
+
+volumes:
+  sauvegardes:
+
+networks:
+  # Réseau Docker du MySQL existant (voir « docker network ls » et /opt/databases).
+  bases:
+    external: true
+    name: ${RESEAU_BASES}

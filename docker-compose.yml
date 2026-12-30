@@ -1,0 +1,62 @@
+# Production / serveur de l'église : MySQL 8.4 + application.
+# Usage : cp .env.docker.example .env.docker  (puis remplir)  &&  docker compose up -d --build
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      # Noms de tables insensibles à la casse, comme sous Windows (portabilité des sauvegardes).
+      - --lower-case-table-names=1
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-eglise}
+      MYSQL_USER: ${MYSQL_USER:-eglise}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD manquant}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD manquant}
+      TZ: Indian/Antananarivo
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.docker
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-eglise}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-eglise}
+      SAUVEGARDE_DIR: /app/sauvegardes
+      TZ: Indian/Antananarivo
+    volumes:
+      # Lecture seule : l'écran « Import et sauvegardes » liste et télécharge.
+      - ./sauvegardes:/app/sauvegardes:ro
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  # Sauvegarde complète chaque jour dans ./sauvegardes (30 conservées).
+  sauvegarde:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["bash", "/scripts/sauvegarde-docker.sh"]
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-eglise}
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      SAUVEGARDE_INTERVALLE: ${SAUVEGARDE_INTERVALLE:-86400}
+      SAUVEGARDE_GARDER: ${SAUVEGARDE_GARDER:-30}
+      TZ: Indian/Antananarivo
+    volumes:
+      - ./scripts/sauvegarde-docker.sh:/scripts/sauvegarde-docker.sh:ro
+      - ./sauvegardes:/sauvegardes
+
+volumes:
+  mysql-data:

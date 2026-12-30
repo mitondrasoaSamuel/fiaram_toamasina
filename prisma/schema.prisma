@@ -1,0 +1,327 @@
+// Schéma de données — Gestion église (MySQL 8)
+// Conventions : montants en ariary (Int, entiers), dates d'opération en DATE,
+// horodatages en DATETIME(3) UTC. Aucune suppression physique des données métier.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ─────────────────────────── Paramètres ───────────────────────────
+
+/// Une seule ligne (id = 1) : identité visuelle de l'église.
+model Parametres {
+  id              Int      @id @default(1)
+  nomEglise       String   @default("FJKM Fiaram Toamasina") @db.VarChar(160)
+  sousTitre       String?  @db.VarChar(200)
+  logo            Bytes?   @db.MediumBlob
+  logoMime        String?  @db.VarChar(40)
+  couleurPrimaire String   @default("#1F4E9E") @db.VarChar(7)
+  couleurBandeau  String   @default("#12306B") @db.VarChar(7)
+  piedTicket      String?  @db.VarChar(200)
+  modifieAt       DateTime @updatedAt
+}
+
+/// Lignes de verrouillage applicatif (SELECT … FOR UPDATE) pour sérialiser
+/// les écritures sensibles : 'caisse', 'billetterie'.
+model Verrou {
+  cle String @id @db.VarChar(40)
+}
+
+// ─────────────────────────── Auth ───────────────────────────
+
+enum Role {
+  ADMIN
+  TRESORIER
+  RESPONSABLE_BILLETTERIE
+  LECTURE_SEULE
+}
+
+model Utilisateur {
+  id             String    @id @default(cuid())
+  nom            String    @db.VarChar(120)
+  email          String?   @unique @db.VarChar(190)
+  telephone      String?   @unique @db.VarChar(20)
+  motDePasseHash String    @db.VarChar(255)
+  actif          Boolean   @default(true)
+  langue         String    @default("fr") @db.VarChar(2)
+  creeAt         DateTime  @default(now())
+  derniereConnexionAt DateTime?
+  /// Date de la photo de profil (sert aussi de version pour le cache) ; null = pas de photo.
+  photoModifieeAt DateTime?
+  photo          PhotoUtilisateur?
+
+  roles          UtilisateurRole[]
+  sessions       Session[]
+  resetTokens    ResetToken[]
+  journal        JournalAudit[]
+  operationsCreees   Operation[] @relation("OperationCreePar")
+  operationsAnnulees Operation[] @relation("OperationAnnuleePar")
+}
+
+model UtilisateurRole {
+  utilisateurId String
+  role          Role
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@id([utilisateurId, role])
+}
+
+model Session {
+  /// SHA-256 (hex) du jeton présent dans le cookie ; le jeton brut n'est jamais stocké.
+  id            String      @id @db.Char(64)
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  expireAt      DateTime
+  creeAt        DateTime    @default(now())
+  vuAt          DateTime    @default(now())
+  ip            String?     @db.VarChar(64)
+  userAgent     String?     @db.VarChar(255)
+
+  @@index([utilisateurId])
+  @@index([expireAt])
+}
+
+model ResetToken {
+  id            String      @id @db.Char(64) // SHA-256 du jeton
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  expireAt      DateTime
+  utiliseAt     DateTime?
+  creeAt        DateTime    @default(now())
+
+  @@index([utilisateurId])
+}
+
+/// Limitation des tentatives de connexion (par identifiant et par IP).
+model TentativeConnexion {
+  id     Int      @id @default(autoincrement())
+  cle    String   @db.VarChar(200)
+  at     DateTime @default(now())
+  succes Boolean
+
+  @@index([cle, at])
+}
+
+// ─────────────────────────── Personnes ───────────────────────────
+
+model Sampana {
+  id        Int     @id @default(autoincrement())
+  libelle   String  @unique @db.VarChar(80)
+  actif     Boolean @default(true)
+  ordre     Int     @default(0)
+  personnes PersonneSampana[]
+}
+
+model Personne {
+  id             String    @id @default(cuid())
+  nom            String    @db.VarChar(160)
+  telephone      String?   @db.VarChar(20)
+  fivorimbavaka  String?   @db.VarChar(120)
+  andraikitra    String?   @db.VarChar(120)
+  olomBoahosotra Boolean   @default(false)
+  autresInfos    String?   @db.Text
+  photo          Bytes?    @db.MediumBlob
+  photoMime      String?   @db.VarChar(40)
+  archiveeAt     DateTime?
+  creeAt         DateTime  @default(now())
+  modifieAt      DateTime  @updatedAt
+
+  sampana        PersonneSampana[]
+  operations     Operation[]
+  billets        Billet[]
+
+  @@index([nom])
+  @@index([telephone])
+}
+
+model PersonneSampana {
+  personneId String
+  sampanaId  Int
+  personne   Personne @relation(fields: [personneId], references: [id], onDelete: Cascade)
+  sampana    Sampana  @relation(fields: [sampanaId], references: [id])
+
+  @@id([personneId, sampanaId])
+}
+
+// ─────────────────────────── Comptabilité ───────────────────────────
+
+enum TypeOperation {
+  E // encaissement — vola miditra
+  D // décaissement — vola mivoaka
+}
+
+enum OrigineOperation {
+  SAISIE
+  VERSEMENT_BILLETTERIE
+  IMPORT
+}
+
+model Motif {
+  id         Int         @id @default(autoincrement())
+  /// Collation insensible à la casse et aux accents : unicité naturelle.
+  libelle    String      @unique @db.VarChar(160)
+  actif      Boolean     @default(true)
+  creeAt     DateTime    @default(now())
+  operations Operation[]
+}
+
+model Operation {
+  id              String           @id @default(cuid())
+  numero          Int              @unique @default(autoincrement())
+  date            DateTime         @db.Date
+  type            TypeOperation
+  montant         Int
+  motifId         Int
+  motif           Motif            @relation(fields: [motifId], references: [id])
+  personneId      String?
+  personne        Personne?        @relation(fields: [personneId], references: [id])
+  fanamarinana    String?          @db.VarChar(500)
+  origine         OrigineOperation @default(SAISIE)
+  annuleeAt       DateTime?
+  annuleeParId    String?
+  annuleePar      Utilisateur?     @relation("OperationAnnuleePar", fields: [annuleeParId], references: [id])
+  motifAnnulation String?          @db.VarChar(300)
+  creeParId       String
+  creePar         Utilisateur      @relation("OperationCreePar", fields: [creeParId], references: [id])
+  creeAt          DateTime         @default(now())
+
+  signature       Signature?
+  versement       Versement?
+
+  @@index([date, numero])
+  @@index([motifId])
+  @@index([personneId])
+}
+
+model Signature {
+  id            String    @id @default(cuid())
+  operationId   String    @unique
+  operation     Operation @relation(fields: [operationId], references: [id])
+  nomSignataire String    @db.VarChar(160)
+  image         Bytes     @db.MediumBlob // PNG
+  signeeAt      DateTime  @default(now())
+}
+
+// ─────────────────────────── Billetterie ───────────────────────────
+
+enum StatutBillet {
+  DISPONIBLE
+  RESERVE
+  PAYE
+  CONSOMME
+}
+
+model Evenement {
+  id         String       @id @default(cuid())
+  libelle    String       @db.VarChar(160)
+  date       DateTime     @db.Date
+  archiveAt  DateTime?
+  creeAt     DateTime     @default(now())
+  creeParId  String
+
+  types      TypeBillet[]
+  billets    Billet[]
+  versements Versement[]
+}
+
+model TypeBillet {
+  id          String    @id @default(cuid())
+  evenementId String
+  evenement   Evenement @relation(fields: [evenementId], references: [id])
+  libelle     String?   @db.VarChar(80)
+  prix        Int
+  quantite    Int
+  numeroDebut Int
+  numeroFin   Int
+  ordre       Int       @default(0)
+  billets     Billet[]
+
+  @@index([evenementId])
+}
+
+model Billet {
+  id           String       @id @default(cuid())
+  evenementId  String
+  evenement    Evenement    @relation(fields: [evenementId], references: [id])
+  typeId       String
+  type         TypeBillet   @relation(fields: [typeId], references: [id])
+  numero       Int
+  statut       StatutBillet @default(DISPONIBLE)
+  personneId   String?
+  personne     Personne?    @relation(fields: [personneId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attribueAt   DateTime?
+  attribueParId String?
+  payeAt       DateTime?
+  payeParId    String?
+  montantPaye  Int?
+  consommeAt   DateTime?
+  consommeParId String?
+  versementId  String?
+  versement    Versement?   @relation(fields: [versementId], references: [id])
+
+  impressions  ImpressionTicket[]
+
+  @@unique([evenementId, numero])
+  @@index([evenementId, statut, numero])
+  @@index([personneId])
+  @@index([versementId])
+}
+
+model Versement {
+  id          String    @id @default(cuid())
+  evenementId String
+  evenement   Evenement @relation(fields: [evenementId], references: [id])
+  /// Absent pour un versement importé : l'argent était déjà dans la caisse de l'ancienne application.
+  operationId String?    @unique
+  operation   Operation? @relation(fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  importe     Boolean    @default(false)
+  montant     Int
+  nbBillets   Int
+  creeAt      DateTime  @default(now())
+  creeParId   String
+  billets     Billet[]
+}
+
+model ImpressionTicket {
+  id        String   @id @default(cuid())
+  billetId  String
+  billet    Billet   @relation(fields: [billetId], references: [id])
+  duplicata Boolean
+  imprimeAt DateTime @default(now())
+  parId     String
+
+  @@index([billetId])
+}
+
+// ─────────────────────────── Audit ───────────────────────────
+
+/// Journal en ajout seul : un trigger MySQL interdit UPDATE et DELETE.
+model JournalAudit {
+  id            BigInt       @id @default(autoincrement())
+  at            DateTime     @default(now())
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id])
+  action        String       @db.VarChar(80)
+  entite        String       @db.VarChar(40)
+  entiteId      String?      @db.VarChar(40)
+  avant         Json?
+  apres         Json?
+  ip            String?      @db.VarChar(64)
+
+  @@index([at])
+  @@index([entite, entiteId])
+  @@index([utilisateurId])
+}
+
+/// Photo de profil, à part : la session relit l'utilisateur à chaque requête sans charger l'image.
+model PhotoUtilisateur {
+  utilisateurId String      @id
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  image         Bytes       @db.MediumBlob
+  mime          String      @db.VarChar(40)
+}

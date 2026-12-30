@@ -1,0 +1,6 @@
+# À ajouter dans /etc/caddy/Caddyfile, puis : sudo systemctl reload caddy
+# Caddy obtient et renouvelle seul le certificat HTTPS (le nom de domaine doit pointer vers 77.216.245.13).
+fiaram.exemple.mg {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3010
+}

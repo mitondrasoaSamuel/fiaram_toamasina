@@ -1,0 +1,69 @@
+import { z } from "zod";
+import { dateIsoSchema, montantSchema } from "@/modules/comptabilite/schemas";
+
+/** Limites de taille (une église, pas un stade). */
+export const QUANTITE_MAX_TYPE = 10_000;
+export const BILLETS_MAX_EVENEMENT = 20_000;
+export const PRIX_MAX = 10_000_000;
+
+const id = z.string().min(1).max(40);
+const ids = z.array(id).min(1, "aucunBillet").max(500);
+
+export const typeBilletSchema = z.object({
+  libelle: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((v) => v || null),
+  prix: montantSchema.refine((n) => n <= PRIX_MAX, "prixTropGrand"),
+  quantite: z.coerce.number().int("quantiteInvalide").min(1, "quantiteInvalide").max(QUANTITE_MAX_TYPE, "quantiteTropGrande"),
+});
+
+export const evenementSchema = z
+  .object({
+    libelle: z.string().trim().min(2, "required").max(160),
+    date: dateIsoSchema,
+    types: z.array(typeBilletSchema).min(1, "typeRequis").max(20),
+  })
+  .refine((e) => e.types.reduce((s, t) => s + t.quantite, 0) <= BILLETS_MAX_EVENEMENT, {
+    path: ["types"],
+    message: "tropDeBillets",
+  });
+
+export const modifierEvenementSchema = z.object({
+  id,
+  libelle: z.string().trim().min(2, "required").max(160),
+  date: dateIsoSchema,
+});
+
+export const ajouterTypeSchema = typeBilletSchema.extend({ evenementId: id });
+export const archiverEvenementSchema = z.object({ id, archive: z.boolean() });
+
+export const attributionSchema = z.object({
+  evenementId: id,
+  typeId: id,
+  personneId: id,
+  nombre: z.coerce.number().int("nombreInvalide").min(1, "nombreInvalide").max(200, "nombreInvalide"),
+  payer: z.boolean().default(false),
+});
+
+export const selectionBilletsSchema = z.object({ evenementId: id, billetIds: ids });
+export const reimpressionSchema = z.object({ billetIds: ids });
+export const billetsPersonneSchema = z.object({ evenementId: id, personneId: id });
+export const versementSchema = z.object({ evenementId: id });
+
+export type NouvelEvenement = z.output<typeof evenementSchema>;
+export type Attribution = z.output<typeof attributionSchema>;
+
+export const STATUTS = ["DISPONIBLE", "RESERVE", "PAYE", "CONSOMME"] as const;
+export type Statut = (typeof STATUTS)[number];
+
+export type FiltresBillets = {
+  evenementId: string;
+  q?: string;
+  typeId?: string;
+  statut?: Statut;
+  sampanaId?: number;
+  page?: number;
+};

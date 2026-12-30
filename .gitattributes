@@ -1,0 +1,3 @@
+# Scripts exécutés sur Linux (Docker, VPS) : toujours des fins de ligne LF
+*.sh text eol=lf
+Dockerfile text eol=lf
