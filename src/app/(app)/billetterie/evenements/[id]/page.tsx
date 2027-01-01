@@ -42,6 +42,9 @@ export default async function EvenementPage({ params }: PageProps<"/billetterie/
     { label: t("payes"), valeur: String(st.payes) },
     { label: t("consommes"), valeur: String(st.consommes) },
     { label: t("restants"), valeur: String(st.restants) },
+    ...(st.consommesNonPayes > 0
+      ? [{ label: t("consommesNonPayes"), valeur: `${st.consommesNonPayes} · ${formatAriary(st.montantConsommesNonPayes)}`, alerte: true }]
+      : []),
   ];
 
   return (
@@ -92,9 +95,9 @@ export default async function EvenementPage({ params }: PageProps<"/billetterie/
         <section className="bg-muted/60 flex flex-col justify-between gap-4 rounded-2xl px-5 py-5 sm:px-6">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {chiffres.map((c) => (
-              <div key={c.label}>
-                <dt className="text-muted-foreground text-sm">{c.label}</dt>
-                <dd className="tabular text-lg font-semibold">{c.valeur}</dd>
+              <div key={c.label} className={"alerte" in c ? "col-span-2" : undefined}>
+                <dt className={"alerte" in c ? "text-destructive text-sm" : "text-muted-foreground text-sm"}>{c.label}</dt>
+                <dd className={"alerte" in c ? "tabular text-destructive text-lg font-semibold" : "tabular text-lg font-semibold"}>{c.valeur}</dd>
               </div>
             ))}
           </dl>

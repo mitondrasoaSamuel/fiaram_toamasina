@@ -52,3 +52,31 @@ test.describe("petit téléphone (360 px)", () => {
     }
   });
 });
+
+test("téléphone : toucher la zone de signature ouvre une grande surface", async ({ page }) => {
+  await seConnecter(page, COMPTES.tresorier.email);
+  await attendreUrl(page, "/espace");
+  await page.goto("/comptabilite/caisse?periode=tout");
+  await page.getByRole("button", { name: "Nouvelle opération" }).click();
+  const formulaire = page.getByRole("dialog", { name: "Nouvelle opération" });
+
+  // L'erreur du montant disparaît dès qu'on écrit
+  await formulaire.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(formulaire.getByText("Montant invalide").first()).toBeVisible();
+  await formulaire.getByLabel("Montant (Ar)").fill("10000");
+  await expect(formulaire.getByText("Montant invalide")).toHaveCount(0);
+
+  await formulaire.getByRole("button", { name: "Toucher pour signer" }).click();
+  const grande = page.getByRole("img", { name: "Grande zone de signature" });
+  await page.waitForTimeout(300); // fin de l'animation d'ouverture
+  const b = (await grande.boundingBox())!;
+  expect(b.height).toBeGreaterThan(300);
+  await page.mouse.move(b.x + 30, b.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 30, b.y + b.height - 60, { steps: 12 });
+  await page.mouse.up();
+  await page.screenshot({ path: "test-results/signature-grande.png" });
+  await page.getByRole("button", { name: "Valider la signature" }).click();
+  await expect(formulaire.getByRole("img", { name: "Signature saisie" })).toBeVisible();
+  await page.screenshot({ path: "test-results/signature-apercu.png" });
+});

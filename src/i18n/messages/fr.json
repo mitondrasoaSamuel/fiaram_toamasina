@@ -20,7 +20,8 @@
     "details": "Détails",
     "copy": "Copier",
     "copied": "Copié",
-    "total": "{n, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}"
+    "total": "{n, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
+    "aucunResultat": "Aucun résultat"
   },
   "auth": {
     "title": "Connexion",
@@ -75,7 +76,8 @@
     "journal": "Journal d'audit",
     "import": "Import et sauvegardes",
     "sampana": "Sampana",
-    "profil": "Mon profil"
+    "profil": "Mon profil",
+    "responsables": "Responsables"
   },
   "header": {
     "recherche": "Rechercher…",
@@ -192,11 +194,10 @@
     "tropDeBillets": "Trop de billets pour un événement (20 000 au plus).",
     "nombreInvalide": "Nombre de billets invalide (1 à 200).",
     "evenementArchive": "Cet événement est archivé.",
-    "plusAssezDeBillets": "Pas assez de billets libres : il en reste {restants}.",
     "conflit": "Opération simultanée détectée : réessayez.",
     "aucunBillet": "Choisissez au moins un billet.",
     "billetInconnu": "Billet introuvable pour cet événement.",
-    "billetPasReserve": "Seuls les billets réservés non payés peuvent être encaissés.",
+    "billetPasReserve": "Ce billet ne peut pas être encaissé : il est déjà payé, ou il n'a ni acheteur ni responsable.",
     "retraitImpossible": "Seuls les billets non payés peuvent être retirés.",
     "billetNonPaye": "Un billet non payé ne peut pas être consommé.",
     "dejaConsomme": "Ce billet a déjà été consommé.",
@@ -205,7 +206,11 @@
     "sauvegardeIndisponible": "Le dossier des sauvegardes n'est pas accessible en écriture sur ce serveur.",
     "sauvegardeEchec": "La sauvegarde a échoué. Consultez les journaux du serveur.",
     "jsonInvalide": "Ce fichier n'est pas un JSON valide.",
-    "telephoneRequis": "Le numéro de téléphone est obligatoire."
+    "telephoneRequis": "Le numéro de téléphone est obligatoire.",
+    "trancheInvalide": "Tranche invalide : les numéros vont de 1 à {max}.",
+    "dejaResponsable": "Les n° {numeros} sont déjà confiés à {nom}.",
+    "responsableNecessaire": "{n, plural, one {# billet payé ou consommé sans acheteur doit} other {# billets payés ou consommés sans acheteur doivent}} rester à ce responsable.",
+    "billetSansResponsable": "Ce billet n'a ni acheteur ni responsable : on ne saurait pas à qui réclamer l'argent. Attribuez-le ou confiez-le d'abord."
   },
   "personnes": {
     "title": "Personnes",
@@ -353,7 +358,9 @@
       "personnes_sampana_creer": "Sampana créé",
       "personnes_sampana_renommer": "Sampana renommé",
       "personnes_sampana_activer": "Sampana réactivé",
-      "personnes_sampana_desactiver": "Sampana désactivé"
+      "personnes_sampana_desactiver": "Sampana désactivé",
+      "billet_responsable_assigner": "Billets confiés à un responsable",
+      "billet_responsable_retirer": "Billets repris à un responsable"
     },
     "entites": {
       "Billet": "Billet",
@@ -537,7 +544,8 @@
     "choisir": "Choisir un événement",
     "versementImporte": "Importé de l'ancienne application · {n, plural, one {# billet} other {# billets}}",
     "recherche": "Rechercher un événement…",
-    "aucunResultat": "Aucun événement ne correspond à « {q} »."
+    "aucunResultat": "Aucun événement ne correspond à « {q} ».",
+    "consommesNonPayes": "Consommés non payés"
   },
   "billets": {
     "title": "Billets",
@@ -560,7 +568,7 @@
     "vide": "Aucun billet ne correspond.",
     "attribuer": "Attribuer des billets",
     "attribuerTitre": "Attribuer des billets",
-    "attribuerTexte": "Les premiers numéros libres du type choisi seront attribués.",
+    "attribuerTexte": "Les premiers numéros libres du prix choisi seront attribués. S'il n'y en a plus, de nouveaux billets sont créés.",
     "nombre": "Nombre de billets",
     "restantsType": "{n, plural, =0 {épuisé} one {# restant} other {# restants}}",
     "payerMaintenant": "Payé maintenant",
@@ -590,7 +598,69 @@
     "nonVerse": "Non versé",
     "retirerTexte": "Ces billets redeviennent disponibles pour d'autres personnes : n° {numeros}.",
     "choisirEvenement": "Choisissez un événement pour voir et gérer ses billets.",
-    "tousLesEvenements": "Tous les événements"
+    "tousLesEvenements": "Tous les événements",
+    "responsables": "Responsables (vendeurs)",
+    "responsable": "Responsable",
+    "confier": "Confier des billets",
+    "confierTitre": "Confier une tranche de billets",
+    "confierTexte": "Le responsable vend ces billets et rend l'argent. Les numéros déjà confiés à quelqu'un d'autre ne sont pas repris.",
+    "du": "Du n°",
+    "au": "Au n°",
+    "confieOk": "{n, plural, one {# billet confié} other {# billets confiés}} à {nom}",
+    "reprendre": "Reprendre",
+    "reprendreTitre": "Reprendre les n° {de} à {a} à {nom} ?",
+    "reprendreTexte": "Ces billets n'auront plus de responsable. Ceux déjà payés ou consommés sans nom d'acheteur lui restent, puisqu'il en doit l'argent.",
+    "reprisOk": "{n, plural, one {# billet repris} other {# billets repris}}",
+    "aucunResponsable": "Aucun billet n'est confié à un responsable.",
+    "colTranches": "Numéros",
+    "colVendus": "Vendus",
+    "colPayes": "Payés",
+    "colNonPayes": "Consommés non payés",
+    "colAEncaisser": "À encaisser",
+    "colRecu": "Reçu",
+    "tousResponsables": "Tous les responsables",
+    "sansResponsable": "Sans responsable",
+    "stockDe": "Prendre dans les billets de",
+    "stockEglise": "Billets sans responsable",
+    "CONSOMME_NON_PAYE": "Consommé non payé",
+    "badgeNonPaye": "Non payé",
+    "nonPayesTitre": "Consommés mais pas encore payés",
+    "nonPayesTexte": "{n, plural, one {# billet consommé n'est} other {# billets consommés ne sont}} pas encore {n, plural, one {payé} other {payés}} : {montant} à encaisser.",
+    "aReclamer": "À réclamer à",
+    "consommeLe": "Consommé le {date}",
+    "actionsBillet": "Actions sur le billet n° {numero}",
+    "encaisserUn": "Encaisser {montant}",
+    "consommerUn": "Consommer",
+    "consommerNonPayeTitre": "Consommer le billet n° {numero} sans paiement ?",
+    "consommerNonPayeTexte": "Ce billet n'est pas encore payé. Il sera marqué « consommé non payé » : {montant} resteront à encaisser auprès de {qui}. Un ticket est imprimé.",
+    "consommerPayeTitre": "Consommer le billet n° {numero} ?",
+    "consommerPayeTexte": "Définitif : un ticket est imprimé.",
+    "consommerSansPaiement": "Consommer sans paiement",
+    "encaisseOk": "Billet n° {numero} encaissé : {montant}",
+    "nonPayeTicket": "NON PAYÉ",
+    "responsableTicket": "Responsable : {nom}",
+    "consommesNonPayesSection": "Consommés, non payés",
+    "responsablesTitre": "Responsables et billets non payés",
+    "responsablesDescription": "Choisissez un événement pour suivre ses vendeurs et les billets consommés pas encore payés.",
+    "voirResponsables": "Responsables et non payés",
+    "aReclamerCourt": "{n, plural, one {# billet consommé non payé} other {# billets consommés non payés}} ({montant})",
+    "carteTitre": "Numéros de l'événement",
+    "carteLibres": "Libres",
+    "carteConfies": "Confiés",
+    "carteSelection": "Sélection",
+    "carteAide": "Touchez un numéro libre pour commencer la tranche, puis un autre pour la terminer.",
+    "libresListe": "Numéros libres : {tranches}",
+    "aucunLibre": "Aucun numéro libre : tous les billets sont déjà confiés.",
+    "selectionResume": "{n, plural, one {# billet sera confié} other {# billets seront confiés}}",
+    "selectionConflit": "Cette tranche contient des numéros déjà confiés ({numeros}) : ils ne seront pas repris.",
+    "aucunNonPaye": "Aucun billet consommé non payé : tout est réglé.",
+    "avisConfies": "{nom} n'en a pas assez : {n, plural, one {# billet libre lui sera confié} other {# billets libres lui seront confiés}}.",
+    "avisCrees": "Plus de billet libre : {n, plural, one {un nouveau billet sera créé (n° {de})} other {# nouveaux billets seront créés (n° {de} à {a})}}.",
+    "avisChezResponsables": "{n, plural, one {# billet de ce prix reste chez un responsable : choisissez son nom pour le vendre} other {# billets de ce prix restent chez des responsables : choisissez leur nom pour les vendre}}.",
+    "ajoutesAuResponsable": "Confiés au responsable : n° {numeros}",
+    "nouveauxBillets": "{n, plural, one {Nouveau billet créé} other {Nouveaux billets créés}} : n° {numeros}",
+    "nombreTicket": "{n, plural, one {# billet} other {# billets}}",
+    "totalTicket": "Total : {montant}"
   },
   "import": {
     "title": "Import et sauvegardes",
@@ -691,5 +761,12 @@
     "mpitamBola": "Mpitam-bola",
     "mpitanTsoratra": "Mpitan-tsoratra",
     "page": "Page {n} sur {total}"
+  },
+  "signature": {
+    "titre": "Signature",
+    "toucher": "Toucher pour signer",
+    "zone": "Grande zone de signature",
+    "apercu": "Signature saisie",
+    "valider": "Valider la signature"
   }
 }

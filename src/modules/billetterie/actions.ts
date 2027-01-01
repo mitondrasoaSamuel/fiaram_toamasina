@@ -12,6 +12,8 @@ import {
   archiverEvenementSchema,
   attributionSchema,
   billetsPersonneSchema,
+  consommerSchema,
+  trancheResponsableSchema,
   evenementSchema,
   modifierEvenementSchema,
   reimpressionSchema,
@@ -26,12 +28,12 @@ const rafraichir = () => {
 
 export type ImpressionTickets = {
   tickets: TicketImprimable[];
-  marque: { nom: string; sousTitre: string | null; pied: string | null; logo: boolean };
+  marque: { nom: string; sousTitre: string | null; pied: string | null };
 };
 
 async function avecMarque(tickets: TicketImprimable[]): Promise<ImpressionTickets> {
   const m = await lireMarque();
-  return { tickets, marque: { nom: m.nomEglise, sousTitre: m.sousTitre, pied: m.piedTicket, logo: m.aUnLogo } };
+  return { tickets, marque: { nom: m.nomEglise, sousTitre: m.sousTitre, pied: m.piedTicket } };
 }
 
 export async function creerEvenementAction(entree: unknown) {
@@ -97,8 +99,8 @@ export async function retirerAction(entree: unknown) {
 }
 
 export async function consommerAction(entree: unknown) {
-  const r = await actionProtegee("billet.consommer", selectionBilletsSchema, entree, async (d, u) =>
-    avecMarque(await svc.consommer(d.evenementId, d.billetIds, u.id)),
+  const r = await actionProtegee("billet.consommer", consommerSchema, entree, async (d, u) =>
+    avecMarque(await svc.consommer(d.evenementId, d.billetIds, u.id, { nonPayes: d.nonPayes })),
   );
   if (r.ok) rafraichir();
   return r;
@@ -106,6 +108,20 @@ export async function consommerAction(entree: unknown) {
 
 export async function reimprimerAction(entree: unknown) {
   return actionProtegee("billet.reimprimer", reimpressionSchema, entree, async (d, u) => avecMarque(await svc.reimprimer(d.billetIds, u.id)));
+}
+
+/** Confie une tranche de billets à un responsable, qui les vend. */
+export async function assignerResponsableAction(entree: unknown) {
+  const r = await actionProtegee("billet.attribuer", trancheResponsableSchema, entree, (d, u) => svc.assignerResponsable(d, u.id));
+  if (r.ok) rafraichir();
+  return r;
+}
+
+/** Reprend une tranche à un responsable. */
+export async function retirerResponsableAction(entree: unknown) {
+  const r = await actionProtegee("billet.attribuer", trancheResponsableSchema, entree, (d, u) => svc.retirerResponsable(d, u.id));
+  if (r.ok) rafraichir();
+  return r;
 }
 
 export async function verserAction(entree: unknown) {

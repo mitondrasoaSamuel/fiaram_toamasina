@@ -20,7 +20,8 @@
     "details": "Antsipiriany",
     "copy": "Adikao",
     "copied": "Voadika",
-    "total": "{n, plural, =0 {Tsy misy valiny} one {Valiny #} other {Valiny #}}"
+    "total": "{n, plural, =0 {Tsy misy valiny} one {Valiny #} other {Valiny #}}",
+    "aucunResultat": "Tsy misy valiny"
   },
   "auth": {
     "title": "Fidirana",
@@ -75,7 +76,8 @@
     "journal": "Tantaran'ny asa",
     "import": "Fampidirana sy tahiry",
     "sampana": "Sampana",
-    "profil": "Ny momba ahy"
+    "profil": "Ny momba ahy",
+    "responsables": "Tompon'andraikitra"
   },
   "header": {
     "recherche": "Hikaroka…",
@@ -192,11 +194,10 @@
     "tropDeBillets": "Be loatra ny tapakila (20 000 fara-fahabetsany).",
     "nombreInvalide": "Isa tsy mety (1 ka hatramin'ny 200).",
     "evenementArchive": "An-tranom-boky io hetsika io.",
-    "plusAssezDeBillets": "Tsy ampy ny tapakila malalaka : {restants} sisa.",
     "conflit": "Nisy asa niaraka : avereno.",
     "aucunBillet": "Misafidiana tapakila iray farafahakeliny.",
     "billetInconnu": "Tsy hita amin'ity hetsika ity ny tapakila.",
-    "billetPasReserve": "Ny tapakila voatokana tsy mbola voaloa ihany no azo andraisam-bola.",
+    "billetPasReserve": "Tsy azo andraisam-bola ity tapakila ity : efa voaloa, na tsy misy mpividy na tompon'andraikitra.",
     "retraitImpossible": "Ny tapakila tsy mbola voaloa ihany no azo esorina.",
     "billetNonPaye": "Tsy azo ampiasaina ny tapakila tsy mbola voaloa.",
     "dejaConsomme": "Efa nampiasaina io tapakila io.",
@@ -205,7 +206,11 @@
     "sauvegardeIndisponible": "Tsy azo soratana ny lahatahiry fitahirizana.",
     "sauvegardeEchec": "Tsy nahomby ny fitahirizana.",
     "jsonInvalide": "Tsy JSON marina ity rakitra ity.",
-    "telephoneRequis": "Tsy maintsy asiana laharan-telefaonina."
+    "telephoneRequis": "Tsy maintsy asiana laharan-telefaonina.",
+    "trancheInvalide": "Laharana diso : 1 ka hatramin'ny {max}.",
+    "dejaResponsable": "Efa nomena an'i {nom} ny laharana {numeros}.",
+    "responsableNecessaire": "Tapakila {n} voaloa na nampiasaina tsy misy mpividy no tsy maintsy mijanona amin'io tompon'andraikitra io.",
+    "billetSansResponsable": "Tsy misy mpividy na tompon'andraikitra ity tapakila ity. Omeo olona aloha."
   },
   "personnes": {
     "title": "Olona",
@@ -353,7 +358,9 @@
       "personnes_sampana_creer": "Sampana vaovao",
       "personnes_sampana_renommer": "Sampana novana anarana",
       "personnes_sampana_activer": "Sampana naverina",
-      "personnes_sampana_desactiver": "Sampana najanona"
+      "personnes_sampana_desactiver": "Sampana najanona",
+      "billet_responsable_assigner": "Tapakila nomena tompon'andraikitra",
+      "billet_responsable_retirer": "Tapakila nalaina tamin'ny tompon'andraikitra"
     },
     "entites": {
       "Billet": "Tapakila",
@@ -537,7 +544,8 @@
     "choisir": "Hisafidy hetsika",
     "versementImporte": "Nafindra avy amin'ny rindranasa taloha · tapakila {n}",
     "recherche": "Hitady hetsika…",
-    "aucunResultat": "Tsy misy hetsika mifanaraka amin'ny « {q} »."
+    "aucunResultat": "Tsy misy hetsika mifanaraka amin'ny « {q} ».",
+    "consommesNonPayes": "Nampiasaina tsy voaloa"
   },
   "billets": {
     "title": "Tapakila",
@@ -560,7 +568,7 @@
     "vide": "Tsy misy tapakila mifanaraka.",
     "attribuer": "Hizara tapakila",
     "attribuerTitre": "Hizara tapakila",
-    "attribuerTexte": "Ny laharana malalaka voalohany amin'ny karazana voafidy no omena.",
+    "attribuerTexte": "Ny laharana malalaka voalohany amin'ny vidiny nofidina no homena. Raha lany, dia misy tapakila vaovao foronina.",
     "nombre": "Isan'ny tapakila",
     "restantsType": "{n, plural, =0 {lany} other {# sisa}}",
     "payerMaintenant": "Voaloa izao",
@@ -590,7 +598,69 @@
     "nonVerse": "Tsy mbola tafiditra",
     "retirerTexte": "Hiverina ho malalaka ho an'ny hafa ireto tapakila ireto : laharana {numeros}.",
     "choisirEvenement": "Misafidiana hetsika hijerena sy hitantanana ny tapakilany.",
-    "tousLesEvenements": "Hetsika rehetra"
+    "tousLesEvenements": "Hetsika rehetra",
+    "responsables": "Tompon'andraikitra (mpivarotra)",
+    "responsable": "Tompon'andraikitra",
+    "confier": "Hanome tapakila",
+    "confierTitre": "Hanome tapakila hamidy",
+    "confierTexte": "Ny tompon'andraikitra no mivarotra ireo tapakila ireo ary mamerina ny vola. Tsy raisina ireo efa nomena olon-kafa.",
+    "du": "Laharana",
+    "au": "Hatramin'ny",
+    "confieOk": "Tapakila {n} nomena an'i {nom}",
+    "reprendre": "Haka indray",
+    "reprendreTitre": "Haka indray ny laharana {de} - {a} tamin'i {nom}?",
+    "reprendreTexte": "Tsy hanana tompon'andraikitra intsony ireo tapakila ireo. Ireo efa voaloa na nampiasaina tsy misy anaran'ny mpividy dia mijanona aminy.",
+    "reprisOk": "Tapakila {n} nalaina indray",
+    "aucunResponsable": "Tsy misy tapakila nomena tompon'andraikitra.",
+    "colTranches": "Laharana",
+    "colVendus": "Lafo",
+    "colPayes": "Voaloa",
+    "colNonPayes": "Nampiasaina tsy voaloa",
+    "colAEncaisser": "Mbola horaisina",
+    "colRecu": "Voaray",
+    "tousResponsables": "Tompon'andraikitra rehetra",
+    "sansResponsable": "Tsy misy tompon'andraikitra",
+    "stockDe": "Raisina amin'ny tapakilan'i",
+    "stockEglise": "Tapakila tsy misy tompon'andraikitra",
+    "CONSOMME_NON_PAYE": "Nampiasaina tsy voaloa",
+    "badgeNonPaye": "Tsy voaloa",
+    "nonPayesTitre": "Nampiasaina nefa mbola tsy voaloa",
+    "nonPayesTexte": "Tapakila {n} nampiasaina mbola tsy voaloa : {montant} mbola horaisina.",
+    "aReclamer": "Angatahina amin'i",
+    "consommeLe": "Nampiasaina ny {date}",
+    "actionsBillet": "Asa amin'ny tapakila laharana {numero}",
+    "encaisserUn": "Handray {montant}",
+    "consommerUn": "Hampiasa",
+    "consommerNonPayeTitre": "Hampiasa ny tapakila laharana {numero} tsy voaloa?",
+    "consommerNonPayeTexte": "Mbola tsy voaloa ity tapakila ity. Ho voamarika « nampiasaina tsy voaloa » izy : {montant} mbola horaisina amin'i {qui}. Hisy ticket atonta.",
+    "consommerPayeTitre": "Hampiasa ny tapakila laharana {numero}?",
+    "consommerPayeTexte": "Tsy azo averina : hisy ticket atonta.",
+    "consommerSansPaiement": "Hampiasa tsy voaloa",
+    "encaisseOk": "Tapakila {numero} voaloa : {montant}",
+    "nonPayeTicket": "TSY VOALOA",
+    "responsableTicket": "Tompon'andraikitra : {nom}",
+    "consommesNonPayesSection": "Nampiasaina, tsy voaloa",
+    "responsablesTitre": "Tompon'andraikitra sy tapakila tsy voaloa",
+    "responsablesDescription": "Misafidiana hetsika hanaraha-maso ny mpivarotra sy ny tapakila nampiasaina tsy voaloa.",
+    "voirResponsables": "Tompon'andraikitra sy tsy voaloa",
+    "aReclamerCourt": "Tapakila {n} nampiasaina tsy voaloa ({montant})",
+    "carteTitre": "Laharan'ny hetsika",
+    "carteLibres": "Malalaka",
+    "carteConfies": "Efa nomena",
+    "carteSelection": "Voafidy",
+    "carteAide": "Tsindrio ny laharana malalaka hanombohana, avy eo ny iray hafa hamaranana.",
+    "libresListe": "Laharana malalaka : {tranches}",
+    "aucunLibre": "Tsy misy laharana malalaka intsony.",
+    "selectionResume": "Tapakila {n} no homena",
+    "selectionConflit": "Misy laharana efa nomena ({numeros}) : tsy raisina ireo.",
+    "aucunNonPaye": "Tsy misy tapakila nampiasaina tsy voaloa.",
+    "avisConfies": "Tsy ampy ny an'i {nom} : tapakila malalaka {n} no hankinina aminy.",
+    "avisCrees": "Lany ny tapakila malalaka : {n, plural, one {hisy tapakila vaovao 1 hoforonina (n° {de})} other {hisy tapakila vaovao # hoforonina (n° {de} hatramin'ny {a})}}.",
+    "avisChezResponsables": "Mbola misy tapakila {n} amin'io vidiny io any amin'ny tompon'andraikitra : safidio ny anarany raha ireo no hamidy.",
+    "ajoutesAuResponsable": "Nankinina tamin'ny tompon'andraikitra : n° {numeros}",
+    "nouveauxBillets": "Tapakila vaovao noforonina : n° {numeros}",
+    "nombreTicket": "Tapakila {n}",
+    "totalTicket": "Totaliny : {montant}"
   },
   "import": {
     "title": "Fanafarana sy fitahirizana",
@@ -691,5 +761,12 @@
     "mpitamBola": "Mpitam-bola",
     "mpitanTsoratra": "Mpitan-tsoratra",
     "page": "Pejy {n} amin'ny {total}"
+  },
+  "signature": {
+    "titre": "Sonia",
+    "toucher": "Tsindrio raha hanao sonia",
+    "zone": "Toerana lehibe hanaovana sonia",
+    "apercu": "Sonia vita",
+    "valider": "Ekena ny sonia"
   }
 }

@@ -27,6 +27,7 @@ const selectBillet = {
   personne: {
     select: { id: true, nom: true, telephone: true, sampana: { select: { sampana: { select: { id: true, libelle: true } } } } },
   },
+  responsable: { select: { id: true, nom: true, telephone: true } },
   _count: { select: { impressions: true } },
 } satisfies Prisma.BilletSelect;
 
@@ -38,9 +39,28 @@ export type TicketImprimable = {
   evenement: string;
   date: string;
   personne: string;
+  /** Responsable (vendeur) du billet, s'il y en a un. */
+  responsable: string | null;
+  /** Consommé avant paiement : le ticket le signale. */
+  nonPaye: boolean;
   consommeAt: Date;
   duplicata: boolean;
 };
+
+/** Billet consommé sans avoir été payé (argent à réclamer à l'acheteur ou au responsable). */
+export const estConsommeNonPaye = (b: { statut: string; payeAt: Date | null }) => b.statut === "CONSOMME" && !b.payeAt;
+
+/** « 1–10, 15, 20–22 » : numéros regroupés en tranches continues. */
+export function tranches(numeros: number[]): { de: number; a: number }[] {
+  const tries = [...numeros].sort((x, y) => x - y);
+  const res: { de: number; a: number }[] = [];
+  for (const n of tries) {
+    const d = res.at(-1);
+    if (d && n === d.a + 1) d.a = n;
+    else res.push({ de: n, a: n });
+  }
+  return res;
+}
 
 async function evenementOuvert(tx: Db, evenementId: string) {
   const e = await tx.evenement.findUnique({ where: { id: evenementId } });
@@ -53,7 +73,7 @@ async function billetsDe(tx: Db, evenementId: string, billetIds: string[]) {
   const uniques = [...new Set(billetIds)];
   const billets = await tx.billet.findMany({
     where: { id: { in: uniques }, evenementId },
-    include: { type: true, evenement: true, personne: { select: { nom: true } } },
+    include: { type: true, evenement: true, personne: { select: { nom: true } }, responsable: { select: { nom: true } } },
     orderBy: { numero: "asc" },
   });
   if (billets.length !== uniques.length) throw new DomainError("billetInconnu");
@@ -61,7 +81,16 @@ async function billetsDe(tx: Db, evenementId: string, billetIds: string[]) {
 }
 
 function tickets(
-  billets: { id: string; numero: number; consommeAt: Date | null; type: { libelle: string | null; prix: number }; evenement: { libelle: string; date: Date }; personne: { nom: string } | null }[],
+  billets: {
+    id: string;
+    numero: number;
+    consommeAt: Date | null;
+    payeAt: Date | null;
+    type: { libelle: string | null; prix: number };
+    evenement: { libelle: string; date: Date };
+    personne: { nom: string } | null;
+    responsable: { nom: string } | null;
+  }[],
   duplicata: boolean,
 ): TicketImprimable[] {
   return billets.map((b) => ({
@@ -72,9 +101,47 @@ function tickets(
     evenement: b.evenement.libelle,
     date: depuisDateDb(b.evenement.date),
     personne: b.personne?.nom ?? "",
+    responsable: b.responsable?.nom ?? null,
+    nonPaye: !b.payeAt,
     consommeAt: b.consommeAt!,
     duplicata,
   }));
+}
+
+type Lot = { id: string; evenementId: string; libelle: string | null; prix: number };
+
+/** Les lots vendus sous le même nom au même prix : un seul stock pour l'acheteur. */
+const lotsDuMemePrix = (tx: Db, t: Lot) =>
+  tx.typeBillet.findMany({ where: { evenementId: t.evenementId, libelle: t.libelle, prix: t.prix }, select: { id: true } });
+
+/**
+ * Crée des billets à la suite du dernier numéro. Ils prolongent le dernier lot
+ * s'il a le même nom et le même prix, sinon ils forment un nouveau lot.
+ */
+async function creerBillets(tx: Db, modele: Lot, quantite: number, responsableId: string | null) {
+  const { evenementId, libelle, prix } = modele;
+  const dernier = await tx.typeBillet.findFirst({ where: { evenementId }, orderBy: { numeroDebut: "desc" } });
+  if (!dernier) throw new DomainError("introuvable");
+  const debut = dernier.numeroFin + 1;
+  const fin = dernier.numeroFin + quantite;
+  if (fin > BILLETS_MAX_EVENEMENT) throw new DomainError("tropDeBillets");
+  let typeId = dernier.id;
+  if (dernier.libelle === libelle && dernier.prix === prix) {
+    await tx.typeBillet.update({ where: { id: typeId }, data: { quantite: { increment: quantite }, numeroFin: fin } });
+  } else {
+    const ordre = (await tx.typeBillet.aggregate({ where: { evenementId }, _max: { ordre: true } }))._max.ordre ?? 0;
+    typeId = (
+      await tx.typeBillet.create({ data: { evenementId, libelle, prix, quantite, numeroDebut: debut, numeroFin: fin, ordre: ordre + 1 } })
+    ).id;
+  }
+  await tx.billet.createMany({
+    data: Array.from({ length: quantite }, (_, i) => ({ evenementId, typeId, numero: debut + i, responsableId })),
+  });
+  return tx.billet.findMany({
+    where: { evenementId, numero: { gte: debut, lte: fin } },
+    select: { id: true, numero: true },
+    orderBy: { numero: "asc" },
+  });
 }
 
 export function creerBilletterieService(db: PrismaClient) {
@@ -88,19 +155,22 @@ export function creerBilletterieService(db: PrismaClient) {
         orderBy: [{ date: "desc" }, { creeAt: "desc" }],
         select: { id: true, libelle: true, date: true, archiveAt: true },
       });
-      const stats = await db.billet.groupBy({
-        by: ["evenementId", "statut"],
-        where: { evenementId: { in: evenements.map((e) => e.id) } },
-        _count: { _all: true },
-      });
+      const ids = evenements.map((e) => e.id);
+      const [stats, payes, nonPayes] = await Promise.all([
+        db.billet.groupBy({ by: ["evenementId", "statut"], where: { evenementId: { in: ids } }, _count: { _all: true } }),
+        // Payé = paiement enregistré (un billet consommé ne l'est pas forcément).
+        db.billet.groupBy({ by: ["evenementId"], where: { evenementId: { in: ids }, payeAt: { not: null } }, _count: { _all: true } }),
+        db.billet.groupBy({ by: ["evenementId"], where: { evenementId: { in: ids }, statut: "CONSOMME", payeAt: null }, _count: { _all: true } }),
+      ]);
       return evenements.map((e) => {
         const n = (s: string) => stats.find((x) => x.evenementId === e.id && x.statut === s)?._count._all ?? 0;
         return {
           ...e,
           total: n("DISPONIBLE") + n("RESERVE") + n("PAYE") + n("CONSOMME"),
           attribues: n("RESERVE") + n("PAYE") + n("CONSOMME"),
-          payes: n("PAYE") + n("CONSOMME"),
+          payes: payes.find((x) => x.evenementId === e.id)?._count._all ?? 0,
           consommes: n("CONSOMME"),
+          consommesNonPayes: nonPayes.find((x) => x.evenementId === e.id)?._count._all ?? 0,
         };
       });
     },
@@ -184,16 +254,20 @@ export function creerBilletterieService(db: PrismaClient) {
 
     /** Chiffres du tableau de bord d'un événement, global et par type. */
     async statistiques(evenementId: string) {
-      const [types, parType, recus, nonVerses] = await Promise.all([
+      const paye = { payeAt: { not: null } } satisfies Prisma.BilletWhereInput;
+      const [types, parType, nonPayesParType, payesParType, recus, nonVerses] = await Promise.all([
         db.typeBillet.findMany({ where: { evenementId }, orderBy: { numeroDebut: "asc" } }),
         db.billet.groupBy({ by: ["typeId", "statut"], where: { evenementId }, _count: { _all: true }, _sum: { montantPaye: true } }),
-        db.billet.aggregate({ where: { evenementId, statut: { in: ["PAYE", "CONSOMME"] } }, _sum: { montantPaye: true } }),
-        db.billet.aggregate({ where: { evenementId, statut: { in: ["PAYE", "CONSOMME"] }, versementId: null }, _sum: { montantPaye: true }, _count: { _all: true } }),
+        db.billet.groupBy({ by: ["typeId"], where: { evenementId, statut: "CONSOMME", payeAt: null }, _count: { _all: true } }),
+        db.billet.groupBy({ by: ["typeId"], where: { evenementId, ...paye }, _count: { _all: true } }),
+        db.billet.aggregate({ where: { evenementId, ...paye }, _sum: { montantPaye: true } }),
+        db.billet.aggregate({ where: { evenementId, ...paye, versementId: null }, _sum: { montantPaye: true }, _count: { _all: true } }),
       ]);
       const lignes = types.map((t) => {
         const n = (s: string) => parType.find((x) => x.typeId === t.id && x.statut === s)?._count._all ?? 0;
         const recu = parType.filter((x) => x.typeId === t.id).reduce((s, x) => s + (x._sum.montantPaye ?? 0), 0);
         const reserves = n("RESERVE");
+        const consommesNonPayes = nonPayesParType.find((x) => x.typeId === t.id)?._count._all ?? 0;
         return {
           id: t.id,
           libelle: t.libelle,
@@ -204,13 +278,15 @@ export function creerBilletterieService(db: PrismaClient) {
           restants: n("DISPONIBLE"),
           attribues: reserves + n("PAYE") + n("CONSOMME"),
           reserves,
-          payes: n("PAYE") + n("CONSOMME"),
+          payes: payesParType.find((x) => x.typeId === t.id)?._count._all ?? 0,
           consommes: n("CONSOMME"),
+          consommesNonPayes,
           recu,
-          resteAEncaisser: reserves * t.prix,
+          // Réservés + consommés sans paiement : l'argent reste à encaisser.
+          resteAEncaisser: (reserves + consommesNonPayes) * t.prix,
         };
       });
-      const somme = (k: "total" | "restants" | "attribues" | "reserves" | "payes" | "consommes" | "resteAEncaisser") =>
+      const somme = (k: "total" | "restants" | "attribues" | "reserves" | "payes" | "consommes" | "consommesNonPayes" | "resteAEncaisser") =>
         lignes.reduce((s, l) => s + l[k], 0);
       return {
         total: somme("total"),
@@ -219,6 +295,8 @@ export function creerBilletterieService(db: PrismaClient) {
         reserves: somme("reserves"),
         payes: somme("payes"),
         consommes: somme("consommes"),
+        consommesNonPayes: somme("consommesNonPayes"),
+        montantConsommesNonPayes: lignes.reduce((s, l) => s + l.consommesNonPayes * l.prix, 0),
         recu: recus._sum.montantPaye ?? 0,
         resteAEncaisser: somme("resteAEncaisser"),
         nonVerse: nonVerses._sum.montantPaye ?? 0,
@@ -232,8 +310,15 @@ export function creerBilletterieService(db: PrismaClient) {
     async listerBillets(f: FiltresBillets) {
       const { skip, take, page } = bornesPage(f.page ?? 1, TAILLE_PAGE_BILLETS);
       const and: Prisma.BilletWhereInput[] = [{ evenementId: f.evenementId }];
-      if (f.typeId) and.push({ typeId: f.typeId });
-      if (f.statut) and.push({ statut: f.statut });
+      if (f.typeId) {
+        const type = await db.typeBillet.findFirst({ where: { id: f.typeId, evenementId: f.evenementId } });
+        const lots = type ? await lotsDuMemePrix(db, type) : [];
+        and.push({ typeId: { in: lots.map((l) => l.id) } });
+      }
+      if (f.statut === "CONSOMME_NON_PAYE") and.push({ statut: "CONSOMME", payeAt: null });
+      else if (f.statut) and.push({ statut: f.statut });
+      if (f.responsableId === "aucun") and.push({ responsableId: null });
+      else if (f.responsableId) and.push({ responsableId: f.responsableId });
       if (f.sampanaId) and.push({ personne: { sampana: { some: { sampanaId: f.sampanaId } } } });
       const q = f.q?.trim();
       if (q) {
@@ -243,7 +328,11 @@ export function creerBilletterieService(db: PrismaClient) {
         } else {
           const chiffres = q.replace(/\D/g, "").replace(/^(?:00261|261|0)/, "");
           and.push({
-            OR: [{ personne: { nom: { contains: q } } }, ...(chiffres.length >= 3 ? [{ personne: { telephone: { contains: chiffres } } }] : [])],
+            OR: [
+              { personne: { nom: { contains: q } } },
+              { responsable: { nom: { contains: q } } },
+              ...(chiffres.length >= 3 ? [{ personne: { telephone: { contains: chiffres } } }] : []),
+            ],
           });
         }
       }
@@ -259,61 +348,236 @@ export function creerBilletterieService(db: PrismaClient) {
       return db.billet.findMany({ where: { evenementId, personneId }, select: selectBillet, orderBy: { numero: "asc" } });
     },
 
-    /** Attribue les premiers numéros libres du type à la personne (payés ou non). */
+    /**
+     * Attribue des billets d'un prix donné à une personne (payés ou non), sans
+     * jamais bloquer faute de stock :
+     *  1. les billets libres du stock choisi (sans responsable, ou ceux du responsable) ;
+     *  2. pour un responsable à court, des billets libres sans responsable, qui lui sont confiés ;
+     *  3. s'il n'en reste aucun, de nouveaux billets à la suite de la numérotation.
+     */
     async attribuer(d: Attribution, utilisateurId: string) {
+      return db.$transaction(
+        async (tx) => {
+          await verrouiller(tx, "billetterie");
+          const e = await evenementOuvert(tx, d.evenementId);
+          if (e.archiveAt) throw new DomainError("evenementArchive");
+          const type = await tx.typeBillet.findFirst({ where: { id: d.typeId, evenementId: d.evenementId } });
+          if (!type) throw new DomainError("introuvable");
+          const p = await tx.personne.findUnique({ where: { id: d.personneId }, select: { archiveeAt: true } });
+          if (!p || p.archiveeAt) throw new DomainError("personneInvalide");
+          const responsableId = d.responsableId ?? null;
+          if (responsableId && !(await tx.personne.findUnique({ where: { id: responsableId }, select: { id: true } }))) {
+            throw new DomainError("personneInvalide");
+          }
+
+          const lots = (await lotsDuMemePrix(tx, type)).map((l) => l.id);
+          const libres = (de: string | null, take: number) =>
+            tx.billet.findMany({
+              where: { evenementId: d.evenementId, typeId: { in: lots }, statut: "DISPONIBLE", responsableId: de },
+              orderBy: { numero: "asc" },
+              take,
+              select: { id: true, numero: true },
+            });
+          const duStock = await libres(responsableId, d.nombre);
+
+          let confies: typeof duStock = [];
+          if (responsableId && duStock.length < d.nombre) {
+            confies = await libres(null, d.nombre - duStock.length);
+            if (confies.length) {
+              await tx.billet.updateMany({ where: { id: { in: confies.map((b) => b.id) } }, data: { responsableId } });
+            }
+          }
+          const manque = d.nombre - duStock.length - confies.length;
+          const crees = manque > 0 ? await creerBillets(tx, type, manque, responsableId) : [];
+
+          const pris = [...duStock, ...confies, ...crees].sort((a, b) => a.numero - b.numero);
+          const maintenant = new Date();
+          const r = await tx.billet.updateMany({
+            where: { id: { in: pris.map((b) => b.id) }, statut: "DISPONIBLE" },
+            data: {
+              statut: d.payer ? "PAYE" : "RESERVE",
+              personneId: d.personneId,
+              attribueAt: maintenant,
+              attribueParId: utilisateurId,
+              ...(d.payer ? { payeAt: maintenant, payeParId: utilisateurId, montantPaye: type.prix } : {}),
+            },
+          });
+          // Garde-fou : aucun billet ne peut être attribué deux fois.
+          if (r.count !== d.nombre) throw new DomainError("conflit");
+          const resultat = {
+            numeros: pris.map((b) => b.numero),
+            /** Billets libres sans responsable, confiés au responsable à cette occasion. */
+            confies: confies.map((b) => b.numero),
+            /** Billets qui n'existaient pas encore. */
+            crees: crees.map((b) => b.numero),
+          };
+          await audit(tx, {
+            utilisateurId,
+            action: "billet.attribuer",
+            entite: "Evenement",
+            entiteId: d.evenementId,
+            apres: { personneId: d.personneId, typeId: d.typeId, responsableId, paye: d.payer, ...resultat },
+          });
+          return resultat;
+        },
+        { timeout: 60_000 },
+      );
+    },
+
+    /**
+     * Billets libres par prix (les lots de même nom et de même prix comptent
+     * ensemble) et par stock : « eglise » ou l'identifiant d'un responsable.
+     */
+    async stockParPrix(evenementId: string) {
+      const [lots, groupes] = await Promise.all([
+        db.typeBillet.findMany({ where: { evenementId }, orderBy: { numeroDebut: "asc" } }),
+        db.billet.groupBy({ by: ["typeId", "responsableId"], where: { evenementId, statut: "DISPONIBLE" }, _count: { _all: true } }),
+      ]);
+      const types: { id: string; libelle: string | null; prix: number; libres: Record<string, number> }[] = [];
+      for (const l of lots) {
+        let t = types.find((x) => x.libelle === l.libelle && x.prix === l.prix);
+        if (!t) types.push((t = { id: l.id, libelle: l.libelle, prix: l.prix, libres: {} }));
+        for (const g of groupes.filter((g) => g.typeId === l.id)) {
+          const cle = g.responsableId ?? "eglise";
+          t.libres[cle] = (t.libres[cle] ?? 0) + g._count._all;
+        }
+      }
+      return { types, prochainNumero: Math.max(0, ...lots.map((l) => l.numeroFin)) + 1 };
+    },
+
+    // ——— Responsables (vendeurs) ———
+
+    /**
+     * Confie une tranche de numéros à un responsable, qui les vend.
+     * Un billet déjà confié à quelqu'un d'autre n'est pas repris.
+     */
+    async assignerResponsable(d: { evenementId: string; personneId: string; de: number; a: number }, utilisateurId: string) {
       return db.$transaction(async (tx) => {
         await verrouiller(tx, "billetterie");
         const e = await evenementOuvert(tx, d.evenementId);
         if (e.archiveAt) throw new DomainError("evenementArchive");
-        const type = await tx.typeBillet.findFirst({ where: { id: d.typeId, evenementId: d.evenementId } });
-        if (!type) throw new DomainError("introuvable");
-        const p = await tx.personne.findUnique({ where: { id: d.personneId }, select: { archiveeAt: true } });
+        const p = await tx.personne.findUnique({ where: { id: d.personneId }, select: { archiveeAt: true, nom: true } });
         if (!p || p.archiveeAt) throw new DomainError("personneInvalide");
+        const max = (await tx.typeBillet.aggregate({ where: { evenementId: d.evenementId }, _max: { numeroFin: true } }))._max.numeroFin ?? 0;
+        if (d.de < 1 || d.a > max || d.de > d.a) throw new DomainError("trancheInvalide", { max });
 
-        const libres = await tx.billet.findMany({
-          where: { evenementId: d.evenementId, typeId: d.typeId, statut: "DISPONIBLE" },
+        const dansTranche = { evenementId: d.evenementId, numero: { gte: d.de, lte: d.a } };
+        const autres = await tx.billet.findMany({
+          where: { ...dansTranche, responsableId: { not: null, notIn: [d.personneId] } },
+          select: { numero: true, responsable: { select: { nom: true } } },
           orderBy: { numero: "asc" },
-          take: d.nombre,
-          select: { id: true, numero: true },
+          take: 5,
         });
-        if (libres.length < d.nombre) throw new DomainError("plusAssezDeBillets", { restants: libres.length });
-
-        const maintenant = new Date();
-        const r = await tx.billet.updateMany({
-          where: { id: { in: libres.map((b) => b.id) }, statut: "DISPONIBLE" },
-          data: {
-            statut: d.payer ? "PAYE" : "RESERVE",
-            personneId: d.personneId,
-            attribueAt: maintenant,
-            attribueParId: utilisateurId,
-            ...(d.payer ? { payeAt: maintenant, payeParId: utilisateurId, montantPaye: type.prix } : {}),
-          },
-        });
-        // Garde-fou : aucun billet ne peut être attribué deux fois.
-        if (r.count !== libres.length) throw new DomainError("conflit");
-        const numeros = libres.map((b) => b.numero);
+        if (autres.length) {
+          throw new DomainError("dejaResponsable", { numeros: autres.map((b) => b.numero).join(", "), nom: autres[0]!.responsable!.nom });
+        }
+        const r = await tx.billet.updateMany({ where: { ...dansTranche, responsableId: null }, data: { responsableId: d.personneId } });
         await audit(tx, {
           utilisateurId,
-          action: "billet.attribuer",
+          action: "billet.responsable.assigner",
           entite: "Evenement",
           entiteId: d.evenementId,
-          apres: { personneId: d.personneId, typeId: d.typeId, numeros, paye: d.payer },
+          apres: { responsableId: d.personneId, nom: p.nom, de: d.de, a: d.a, billets: r.count },
         });
-        return { numeros };
+        return { billets: r.count };
       });
     },
 
-    /** Enregistre le paiement de billets réservés (au prix de leur type). */
+    /** Reprend une tranche à un responsable (les billets déjà payés ou consommés sans acheteur restent à lui). */
+    async retirerResponsable(d: { evenementId: string; personneId: string; de: number; a: number }, utilisateurId: string) {
+      return db.$transaction(async (tx) => {
+        await verrouiller(tx, "billetterie");
+        await evenementOuvert(tx, d.evenementId);
+        const where = { evenementId: d.evenementId, numero: { gte: d.de, lte: d.a }, responsableId: d.personneId };
+        // Sans acheteur, un billet payé ou consommé doit garder son responsable (qui doit l'argent).
+        const bloques = await tx.billet.count({ where: { ...where, personneId: null, statut: { in: ["PAYE", "CONSOMME"] } } });
+        if (bloques) throw new DomainError("responsableNecessaire", { n: bloques });
+        const r = await tx.billet.updateMany({ where, data: { responsableId: null } });
+        await audit(tx, {
+          utilisateurId,
+          action: "billet.responsable.retirer",
+          entite: "Evenement",
+          entiteId: d.evenementId,
+          avant: { responsableId: d.personneId, de: d.de, a: d.a, billets: r.count },
+        });
+        return { billets: r.count };
+      });
+    },
+
+    /** Bilan par responsable : ses tranches, ce qu'il a vendu, encaissé et ce qu'il doit encore. */
+    async responsables(evenementId: string) {
+      const billets = await db.billet.findMany({
+        where: { evenementId, responsableId: { not: null } },
+        select: { numero: true, statut: true, payeAt: true, montantPaye: true, responsableId: true, type: { select: { prix: true } } },
+        orderBy: { numero: "asc" },
+      });
+      const personnes = await db.personne.findMany({
+        where: { id: { in: [...new Set(billets.map((b) => b.responsableId!))] } },
+        select: { id: true, nom: true, telephone: true },
+      });
+      return personnes
+        .map((p) => {
+          const siens = billets.filter((b) => b.responsableId === p.id);
+          const nonPayes = siens.filter((b) => !b.payeAt && (b.statut === "RESERVE" || b.statut === "CONSOMME"));
+          return {
+            ...p,
+            tranches: tranches(siens.map((b) => b.numero)),
+            total: siens.length,
+            restants: siens.filter((b) => b.statut === "DISPONIBLE").length,
+            vendus: siens.filter((b) => b.statut !== "DISPONIBLE").length,
+            payes: siens.filter((b) => b.payeAt).length,
+            consommesNonPayes: siens.filter(estConsommeNonPaye).length,
+            recu: siens.reduce((s, b) => s + (b.montantPaye ?? 0), 0),
+            aEncaisser: nonPayes.reduce((s, b) => s + b.type.prix, 0),
+          };
+        })
+        .sort((a, b) => (a.tranches[0]?.de ?? 0) - (b.tranches[0]?.de ?? 0));
+    },
+
+    /** Carte des numéros : tranches continues, libres ou confiées à un responsable. */
+    async carteNumeros(evenementId: string) {
+      const billets = await db.billet.findMany({
+        where: { evenementId },
+        select: { numero: true, responsableId: true, responsable: { select: { nom: true } } },
+        orderBy: { numero: "asc" },
+      });
+      const segments: { de: number; a: number; responsableId: string | null; nom: string | null }[] = [];
+      for (const b of billets) {
+        const d = segments.at(-1);
+        if (d && d.responsableId === b.responsableId && b.numero === d.a + 1) d.a = b.numero;
+        else segments.push({ de: b.numero, a: b.numero, responsableId: b.responsableId, nom: b.responsable?.nom ?? null });
+      }
+      return segments;
+    },
+
+    /** Billets consommés sans paiement : à réclamer à l'acheteur ou au responsable. */
+    consommesNonPayes: (evenementId: string) =>
+      db.billet.findMany({ where: { evenementId, statut: "CONSOMME", payeAt: null }, select: selectBillet, orderBy: { numero: "asc" } }),
+
+    /**
+     * Enregistre le paiement (au prix du type) de billets :
+     *  • réservés à un acheteur → payés ;
+     *  • confiés à un responsable, sans acheteur → payés (le responsable a réglé) ;
+     *  • déjà consommés sans paiement → restent consommés, désormais payés.
+     */
     async payer(evenementId: string, billetIds: string[], utilisateurId: string) {
       return db.$transaction(async (tx) => {
         await verrouiller(tx, "billetterie");
         const billets = await billetsDe(tx, evenementId, billetIds);
-        if (billets.some((b) => b.statut !== "RESERVE")) throw new DomainError("billetPasReserve");
+        const encaissable = (b: (typeof billets)[number]) =>
+          !b.payeAt && (b.statut === "RESERVE" || b.statut === "CONSOMME" || (b.statut === "DISPONIBLE" && !!b.responsableId));
+        if (!billets.every(encaissable)) throw new DomainError("billetPasReserve");
         const maintenant = new Date();
         for (const b of billets) {
           const r = await tx.billet.updateMany({
-            where: { id: b.id, statut: "RESERVE" },
-            data: { statut: "PAYE", payeAt: maintenant, payeParId: utilisateurId, montantPaye: b.type.prix },
+            where: { id: b.id, statut: b.statut, payeAt: null },
+            data: {
+              ...(b.statut === "CONSOMME" ? {} : { statut: "PAYE" as const }),
+              ...(b.statut === "DISPONIBLE" ? { attribueAt: maintenant, attribueParId: utilisateurId } : {}),
+              payeAt: maintenant,
+              payeParId: utilisateurId,
+              montantPaye: b.type.prix,
+            },
           });
           if (r.count !== 1) throw new DomainError("conflit");
         }
@@ -346,23 +610,33 @@ export function creerBilletterieService(db: PrismaClient) {
     },
 
     /**
-     * Consommation définitive de billets payés. Enregistre l'impression
-     * originale de chaque ticket et renvoie de quoi les imprimer.
+     * Consommation définitive. Enregistre l'impression originale de chaque
+     * ticket et renvoie de quoi les imprimer.
+     * Un billet non payé ne passe que si on l'accepte explicitement
+     * (`nonPayes`) et s'il a un acheteur ou un responsable à qui réclamer l'argent.
      */
-    async consommer(evenementId: string, billetIds: string[], utilisateurId: string) {
+    async consommer(evenementId: string, billetIds: string[], utilisateurId: string, { nonPayes = false }: { nonPayes?: boolean } = {}) {
       return db.$transaction(async (tx) => {
         await verrouiller(tx, "billetterie");
         const billets = await billetsDe(tx, evenementId, billetIds);
         if (billets.some((b) => b.statut === "CONSOMME")) throw new DomainError("dejaConsomme");
-        if (billets.some((b) => b.statut !== "PAYE")) throw new DomainError("billetNonPaye");
+        const impayes = billets.filter((b) => b.statut !== "PAYE");
+        if (impayes.length && !nonPayes) throw new DomainError("billetNonPaye");
+        if (impayes.some((b) => !b.personneId && !b.responsableId)) throw new DomainError("billetSansResponsable");
         const maintenant = new Date();
         const r = await tx.billet.updateMany({
-          where: { id: { in: billets.map((b) => b.id) }, statut: "PAYE" },
+          where: { id: { in: billets.map((b) => b.id) }, statut: { in: ["PAYE", "RESERVE", "DISPONIBLE"] } },
           data: { statut: "CONSOMME", consommeAt: maintenant, consommeParId: utilisateurId },
         });
         if (r.count !== billets.length) throw new DomainError("conflit");
         await tx.impressionTicket.createMany({ data: billets.map((b) => ({ billetId: b.id, duplicata: false, parId: utilisateurId })) });
-        await audit(tx, { utilisateurId, action: "billet.consommer", entite: "Evenement", entiteId: evenementId, apres: { numeros: billets.map((b) => b.numero) } });
+        await audit(tx, {
+          utilisateurId,
+          action: "billet.consommer",
+          entite: "Evenement",
+          entiteId: evenementId,
+          apres: { numeros: billets.map((b) => b.numero), nonPayes: impayes.map((b) => b.numero) },
+        });
         return tickets(billets.map((b) => ({ ...b, consommeAt: maintenant })), false);
       });
     },
@@ -373,7 +647,7 @@ export function creerBilletterieService(db: PrismaClient) {
         const uniques = [...new Set(billetIds)];
         const billets = await tx.billet.findMany({
           where: { id: { in: uniques } },
-          include: { type: true, evenement: true, personne: { select: { nom: true } } },
+          include: { type: true, evenement: true, personne: { select: { nom: true } }, responsable: { select: { nom: true } } },
           orderBy: { numero: "asc" },
         });
         if (billets.length !== uniques.length) throw new DomainError("billetInconnu");
@@ -400,7 +674,8 @@ export function creerBilletterieService(db: PrismaClient) {
         await verrouiller(tx, "caisse");
         const e = await evenementOuvert(tx, evenementId);
         const billets = await tx.billet.findMany({
-          where: { evenementId, statut: { in: ["PAYE", "CONSOMME"] }, versementId: null },
+          // Seuls les billets réellement payés : un billet consommé non payé n'a rien rapporté.
+          where: { evenementId, payeAt: { not: null }, versementId: null },
           select: { id: true, montantPaye: true },
         });
         const montant = billets.reduce((s, b) => s + (b.montantPaye ?? 0), 0);

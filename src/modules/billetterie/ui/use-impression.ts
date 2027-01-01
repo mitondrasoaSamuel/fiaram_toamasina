@@ -12,7 +12,11 @@ export function useImpression() {
   return (d: ImpressionTickets) =>
     imprimerTickets(d, {
       duplicata: t("duplicata"),
+      nonPaye: t("nonPayeTicket"),
+      responsable: (nom) => t("responsableTicket", { nom }),
       numero: t("numero"),
+      nombre: (n) => t("nombreTicket", { n }),
+      total: (montant) => t("totalTicket", { montant }),
       consommeLe: (date) => t("imprimeLe", { date }),
       formatPrix: (n) => formatAriary(n),
       formatDate: (iso) => format.dateTime(new Date(`${iso}T12:00:00Z`), { dateStyle: "full", timeZone: "UTC" }),

@@ -11,20 +11,33 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Field, useTErreur } from "@/components/form/field";
+import { Combobox } from "@/components/ui-kit/combobox";
 import { formatAriary } from "@/lib/money";
 import { PersonneCombobox, type PersonneChoisie } from "@/modules/personnes/ui/personne-combobox";
 import { attribuerAction } from "../actions";
 
-export type TypeChoix = { id: string; libelle: string | null; prix: number; restants: number };
+export type TypeChoix = {
+  id: string;
+  libelle: string | null;
+  prix: number;
+  /** Billets libres par stock : « eglise » (sans responsable) ou identifiant d'un responsable. */
+  libres: Record<string, number>;
+};
 
 export function AttribuerDialog({
   evenementId,
   types,
+  prochainNumero,
+  responsables = [],
   peutEncaisser,
   peutCreerPersonne,
 }: {
   evenementId: string;
   types: TypeChoix[];
+  /** Numéro du prochain billet créé si le stock est épuisé. */
+  prochainNumero: number;
+  /** Responsables de l'événement : on peut prendre dans leurs billets. */
+  responsables?: { id: string; nom: string }[];
   peutEncaisser: boolean;
   peutCreerPersonne: boolean;
 }) {
@@ -32,17 +45,37 @@ export function AttribuerDialog({
   const tc = useTranslations("common");
   const tErr = useTErreur();
   const router = useRouter();
-  const premierLibre = types.find((x) => x.restants > 0)?.id ?? "";
+  const premierLibre = (types.find((x) => (x.libres.eglise ?? 0) > 0) ?? types[0])?.id ?? "";
   const [ouvert, setOuvert] = useState(false);
   const [typeId, setTypeId] = useState(premierLibre);
   const [personne, setPersonne] = useState<PersonneChoisie>(null);
   const [nombre, setNombre] = useState("1");
   const [payer, setPayer] = useState(false);
+  const [stock, setStock] = useState("eglise");
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [erreurGenerale, setErreurGenerale] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const type = types.find((x) => x.id === typeId);
   const n = Math.max(0, Math.floor(Number(nombre) || 0));
+
+  // Ce qui se passera si le stock choisi ne suffit pas.
+  const avis: string[] = [];
+  if (type && n > 0 && n <= 200) {
+    const libres = type.libres[stock] ?? 0;
+    const sansResponsable = type.libres.eglise ?? 0;
+    let manque = Math.max(0, n - libres);
+    const nom = responsables.find((r) => r.id === stock)?.nom;
+    if (nom && manque > 0) {
+      const confies = Math.min(manque, sansResponsable);
+      if (confies > 0) avis.push(t("avisConfies", { n: confies, nom }));
+      manque -= confies;
+    }
+    if (manque > 0) {
+      avis.push(t("avisCrees", { n: manque, de: prochainNumero, a: prochainNumero + manque - 1 }));
+      const chezResponsables = Object.entries(type.libres).reduce((s, [k, v]) => (k === "eglise" || k === stock ? s : s + v), 0);
+      if (chezResponsables > 0) avis.push(t("avisChezResponsables", { n: chezResponsables }));
+    }
+  }
 
   return (
     <Dialog
@@ -54,6 +87,7 @@ export function AttribuerDialog({
           setPersonne(null);
           setNombre("1");
           setPayer(false);
+          setStock("eglise");
           setErreurs({});
           setErreurGenerale(null);
         }
@@ -77,7 +111,14 @@ export function AttribuerDialog({
           onSubmit={(e) => {
             e.preventDefault();
             demarrer(async () => {
-              const r = await attribuerAction({ evenementId, typeId, personneId: personne?.id ?? "", nombre, payer });
+              const r = await attribuerAction({
+                evenementId,
+                typeId,
+                personneId: personne?.id ?? "",
+                nombre,
+                payer,
+                responsableId: stock === "eglise" ? null : stock,
+              });
               if (!r.ok) {
                 const fe: Record<string, string> = {};
                 for (const [k, v] of Object.entries(r.fieldErrors ?? {})) if (v[0]) fe[k] = v[0];
@@ -85,7 +126,14 @@ export function AttribuerDialog({
                 setErreurGenerale(Object.keys(fe).length === 0 ? (tErr(r.error, r.params) ?? null) : null);
                 return void toast.error(tErr(r.error, r.params));
               }
-              toast.success(t("attribues", { n: r.data.numeros.length, numeros: r.data.numeros.join(", ") }));
+              const { numeros, crees, confies } = r.data;
+              const details = [
+                confies.length ? t("ajoutesAuResponsable", { numeros: confies.join(", ") }) : null,
+                crees.length ? t("nouveauxBillets", { n: crees.length, numeros: crees.join(", ") }) : null,
+              ].filter(Boolean);
+              toast.success(t("attribues", { n: numeros.length, numeros: numeros.join(", ") }), {
+                description: details.length ? details.join(" · ") : undefined,
+              });
               setOuvert(false);
               router.refresh();
             });
@@ -104,16 +152,32 @@ export function AttribuerDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {types.map((x) => (
-                    <SelectItem key={x.id} value={x.id} disabled={x.restants === 0}>
+                    <SelectItem key={x.id} value={x.id}>
                       {x.libelle ? `${x.libelle} · ` : ""}
                       {formatAriary(x.prix)}
-                      <span className="text-muted-foreground ml-2 text-xs">{t("restantsType", { n: x.restants })}</span>
+                      <span className="text-muted-foreground ml-2 text-xs">{t("restantsType", { n: x.libres[stock] ?? 0 })}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
           </Field>
+          {responsables.length > 0 ? (
+            <Field label={t("stockDe")}>
+              {(p) => (
+                <Combobox
+                  id={p.id}
+                  valeur={stock}
+                  onChange={setStock}
+                  options={[{ id: "eglise", nom: t("stockEglise") }, ...responsables].map((r) => ({
+                    value: r.id,
+                    label: r.nom,
+                    detail: t("restantsType", { n: type?.libres[r.id] ?? 0 }),
+                  }))}
+                />
+              )}
+            </Field>
+          ) : null}
           <Field label={t("personne")} error={erreurs.personneId ? "required" : undefined}>
             {(p) => <PersonneCombobox id={p.id} valeur={personne} onChange={setPersonne} peutCreer={peutCreerPersonne} />}
           </Field>
@@ -124,12 +188,17 @@ export function AttribuerDialog({
                 className="tabular w-28"
                 type="number"
                 min={1}
-                max={Math.min(200, type?.restants ?? 200)}
+                max={200}
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
               />
             )}
           </Field>
+          {avis.length > 0 ? (
+            <p role="status" className="bg-warning-soft text-warning rounded-lg px-3 py-2 text-sm">
+              {avis.join(" ")}
+            </p>
+          ) : null}
           {peutEncaisser ? (
             <label className="bg-muted/60 flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 text-sm">
               <span>{t("payerMaintenant")}</span>

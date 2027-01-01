@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Field, useTErreur } from "@/components/form/field";
+import { Field, sansErreur, useTErreur } from "@/components/form/field";
 import { MontantInput } from "@/components/ui-kit/montant-input";
 import { parseAriary } from "@/lib/money";
 import { creerEvenementAction, modifierEvenementAction } from "../actions";
@@ -42,6 +42,16 @@ export function EvenementFormDialog({
     const debut = 1 + quantites.slice(0, i).reduce((s, x) => s + x, 0);
     return q > 0 ? { debut, fin: debut + q - 1 } : null;
   });
+
+  /** Dès qu'on corrige un champ, son message d'erreur disparaît. */
+  const corriger = (champ: string) => {
+    setErreurs((e) => sansErreur(e, champ));
+    setErreurGenerale(null);
+  };
+  const modifierLigne = (cle: number, champ: "libelle" | "prix" | "quantite", valeur: string, i: number) => {
+    setTypes((ts) => ts.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)));
+    corriger(`types.${i}.${champ}`);
+  };
 
   const reinitialiser = () => {
     setLibelle(evenement?.libelle ?? "");
@@ -110,10 +120,16 @@ export function EvenementFormDialog({
           ) : null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
             <Field label={t("libelle")} error={erreurs.libelle}>
-              {(p) => <Input {...p} value={libelle} onChange={(e) => setLibelle(e.target.value)} maxLength={160} autoComplete="off" required />}
+              {(p) => <Input {...p} value={libelle} onChange={(e) => {
+                setLibelle(e.target.value);
+                corriger("libelle");
+              }} maxLength={160} autoComplete="off" required />}
             </Field>
             <Field label={t("date")} error={erreurs.date}>
-              {(p) => <Input {...p} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />}
+              {(p) => <Input {...p} type="date" value={date} onChange={(e) => {
+                setDate(e.target.value);
+                corriger("date");
+              }} required />}
             </Field>
           </div>
 
@@ -132,7 +148,7 @@ export function EvenementFormDialog({
                           className="bg-card"
                           value={l.libelle}
                           maxLength={80}
-                          onChange={(e) => setTypes((ts) => ts.map((x) => (x.cle === l.cle ? { ...x, libelle: e.target.value } : x)))}
+                          onChange={(e) => modifierLigne(l.cle, "libelle", e.target.value, i)}
                         />
                       )}
                     </Field>
@@ -142,7 +158,7 @@ export function EvenementFormDialog({
                           {...p}
                           className="[&_input]:bg-card"
                           value={l.prix}
-                          onChange={(v) => setTypes((ts) => ts.map((x) => (x.cle === l.cle ? { ...x, prix: v } : x)))}
+                          onChange={(v) => modifierLigne(l.cle, "prix", v, i)}
                         />
                       )}
                     </Field>
@@ -153,7 +169,7 @@ export function EvenementFormDialog({
                           className="bg-card tabular text-right"
                           inputMode="numeric"
                           value={l.quantite}
-                          onChange={(e) => setTypes((ts) => ts.map((x) => (x.cle === l.cle ? { ...x, quantite: e.target.value } : x)))}
+                          onChange={(e) => modifierLigne(l.cle, "quantite", e.target.value, i)}
                         />
                       )}
                     </Field>

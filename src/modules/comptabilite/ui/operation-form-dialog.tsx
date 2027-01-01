@@ -54,6 +54,12 @@ export function OperationFormDialog({
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [erreurGenerale, setErreurGenerale] = useState<string | null>(null);
 
+  /** Dès qu'on corrige un champ, son message d'erreur disparaît. */
+  const corriger = (...champs: (keyof Erreurs)[]) => {
+    setErreurs((e) => (champs.some((c) => e[c]) ? { ...e, ...Object.fromEntries(champs.map((c) => [c, undefined])) } : e));
+    setErreurGenerale(null);
+  };
+
   const reinitialiser = () => {
     setType(peutEncaisser ? "E" : "D");
     setDate(aujourdhui);
@@ -136,7 +142,10 @@ export function OperationFormDialog({
                   role="radio"
                   aria-checked={type === v}
                   disabled={!permis}
-                  onClick={() => setType(v)}
+                  onClick={() => {
+                    setType(v);
+                    corriger("montant");
+                  }}
                   className={cn(
                     "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40",
                     type === v && v === "E" && "border-success bg-success/10",
@@ -162,15 +171,24 @@ export function OperationFormDialog({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t("date")} error={erreurs.date}>
-              {(p) => <Input {...p} type="date" value={date} max={aujourdhui} onChange={(e) => setDate(e.target.value)} required />}
+              {(p) => <Input {...p} type="date" value={date} max={aujourdhui} onChange={(e) => {
+                setDate(e.target.value);
+                corriger("date");
+              }} required />}
             </Field>
             <Field label={t("montant")} error={erreurs.montant}>
-              {(p) => <MontantInput {...p} placeholder="15 000" value={montant} onChange={setMontant} />}
+              {(p) => <MontantInput {...p} placeholder="15 000" value={montant} onChange={(v) => {
+                setMontant(v);
+                corriger("montant");
+              }} />}
             </Field>
           </div>
 
           <Field label={t("antony")} error={erreurs.motifId}>
-            {(p) => <MotifCombobox id={p.id} motifs={motifs} valeur={motif} onChange={setMotif} invalide={!!erreurs.motifId} />}
+            {(p) => <MotifCombobox id={p.id} motifs={motifs} valeur={motif} onChange={(v) => {
+              setMotif(v);
+              corriger("motifId");
+            }} invalide={!!erreurs.motifId} />}
           </Field>
 
           <Field label={t("personne")}>
@@ -183,12 +201,21 @@ export function OperationFormDialog({
               {t("fanamarinana")} <span className="text-muted-foreground font-normal">— {t("facultatif")}</span>
             </legend>
             <Field label={t("observation")} error={erreurs.fanamarinana}>
-              {(p) => <Textarea {...p} rows={2} maxLength={500} value={fanamarinana} onChange={(e) => setFanamarinana(e.target.value)} className="bg-card" />}
+              {(p) => <Textarea {...p} rows={2} maxLength={500} value={fanamarinana} onChange={(e) => {
+                setFanamarinana(e.target.value);
+                corriger("fanamarinana");
+              }} className="bg-card" />}
             </Field>
             <Field label={t("signataire")} error={erreurs["signature.nom"]}>
-              {(p) => <Input {...p} value={signataire} onChange={(e) => setSignataire(e.target.value)} autoComplete="off" maxLength={160} className="bg-card" />}
+              {(p) => <Input {...p} value={signataire} onChange={(e) => {
+                setSignataire(e.target.value);
+                corriger("signature.nom");
+              }} autoComplete="off" maxLength={160} className="bg-card" />}
             </Field>
-            <SignaturePad key={cleSignature} onChange={setSignature} label={t("signerIci")} libelleEffacer={t("effacer")} invalide={!!erreurs.signature} />
+            <SignaturePad key={cleSignature} onChange={(v) => {
+              setSignature(v);
+              corriger("signature");
+            }} label={t("signerIci")} libelleEffacer={t("effacer")} invalide={!!erreurs.signature} />
             {erreurs.signature ? <p className="text-destructive text-[13px]">{tErr(erreurs.signature)}</p> : null}
           </fieldset>
         </form>

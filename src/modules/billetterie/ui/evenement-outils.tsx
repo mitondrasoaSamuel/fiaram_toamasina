@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Confirmation } from "@/components/ui-kit/confirmation";
 import { MontantInput } from "@/components/ui-kit/montant-input";
-import { Field, useTErreur } from "@/components/form/field";
+import { Field, sansErreur, useTErreur } from "@/components/form/field";
 import { parseAriary } from "@/lib/money";
 import { ajouterTypeAction, archiverEvenementAction, verserAction } from "../actions";
 
@@ -70,15 +70,15 @@ export function AjouterTypeDialog({ evenementId, prochainNumero }: { evenementId
           }}
         >
           <Field label={t("typeLibelle")} error={erreurs.libelle}>
-            {(p) => <Input {...p} value={libelle} onChange={(e) => setLibelle(e.target.value)} maxLength={80} />}
+            {(p) => <Input {...p} value={libelle} onChange={(e) => { setLibelle(e.target.value); setErreurs((err) => sansErreur(err, "libelle")); }} maxLength={80} />}
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("prix")} error={erreurs.prix}>
-              {(p) => <MontantInput {...p} value={prix} onChange={setPrix} />}
+              {(p) => <MontantInput {...p} value={prix} onChange={(v) => { setPrix(v); setErreurs((err) => sansErreur(err, "prix")); }} />}
             </Field>
             <Field label={t("quantite")} error={erreurs.quantite}>
               {(p) => (
-                <Input {...p} className="tabular text-right" inputMode="numeric" value={quantite} onChange={(e) => setQuantite(e.target.value)} />
+                <Input {...p} className="tabular text-right" inputMode="numeric" value={quantite} onChange={(e) => { setQuantite(e.target.value); setErreurs((err) => sansErreur(err, "quantite")); }} />
               )}
             </Field>
           </div>

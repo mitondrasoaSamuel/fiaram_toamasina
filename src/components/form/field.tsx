@@ -46,3 +46,8 @@ export function Field({ label, error, hint, className, children }: Props) {
     </div>
   );
 }
+
+/** Liste d'erreurs sans celle du champ donné (qu'on est en train de corriger). */
+export function sansErreur(erreurs: Record<string, string>, champ: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(erreurs).filter(([k]) => k !== champ));
+}

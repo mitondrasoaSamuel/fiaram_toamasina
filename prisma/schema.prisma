@@ -133,7 +133,8 @@ model Personne {
 
   sampana        PersonneSampana[]
   operations     Operation[]
-  billets        Billet[]
+  billets        Billet[] @relation("BilletAcheteur")
+  billetsResponsable Billet[] @relation("BilletResponsable")
 
   @@index([nom])
   @@index([telephone])
@@ -252,8 +253,12 @@ model Billet {
   type         TypeBillet   @relation(fields: [typeId], references: [id])
   numero       Int
   statut       StatutBillet @default(DISPONIBLE)
+  /// Acheteur du billet.
   personneId   String?
-  personne     Personne?    @relation(fields: [personneId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  personne     Personne?    @relation("BilletAcheteur", fields: [personneId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Responsable (vendeur) à qui une tranche de billets a été confiée ; facultatif.
+  responsableId String?
+  responsable   Personne?   @relation("BilletResponsable", fields: [responsableId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   attribueAt   DateTime?
   attribueParId String?
   payeAt       DateTime?
@@ -269,6 +274,7 @@ model Billet {
   @@unique([evenementId, numero])
   @@index([evenementId, statut, numero])
   @@index([personneId])
+  @@index([responsableId])
   @@index([versementId])
 }
 

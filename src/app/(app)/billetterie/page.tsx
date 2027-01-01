@@ -63,7 +63,7 @@ export default async function BilletterieDashboard({ searchParams }: PageProps<"
           { label: t("argentRecu"), valeur: formatAriary(st.recu), icon: Banknote, ton: "positif" },
           { label: t("resteAEncaisser"), valeur: formatAriary(st.resteAEncaisser), icon: Hourglass },
           { label: t("billetsPayes"), valeur: `${st.payes} / ${st.attribues}`, icon: CircleDollarSign },
-          { label: tEv("consommes"), valeur: `${st.consommes} / ${st.payes}`, icon: Ticket },
+          { label: tEv("consommes"), valeur: `${st.consommes} / ${st.attribues}`, icon: Ticket },
         ]}
       />
 

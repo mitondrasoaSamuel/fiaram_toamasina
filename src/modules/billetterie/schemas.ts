@@ -46,7 +46,17 @@ export const attributionSchema = z.object({
   personneId: id,
   nombre: z.coerce.number().int("nombreInvalide").min(1, "nombreInvalide").max(200, "nombreInvalide"),
   payer: z.boolean().default(false),
+  /** Prendre les billets confiés à ce responsable (sinon : ceux sans responsable). */
+  responsableId: id.nullish().transform((v) => v || null),
 });
+
+const numero = z.coerce.number().int("trancheInvalide").min(1, "trancheInvalide").max(BILLETS_MAX_EVENEMENT, "trancheInvalide");
+/** Tranche de numéros confiée à un responsable (ex. 1 à 10). */
+export const trancheResponsableSchema = z
+  .object({ evenementId: id, personneId: id, de: numero, a: numero })
+  .refine((t) => t.de <= t.a, { path: ["a"], message: "trancheInvalide" });
+
+export const consommerSchema = z.object({ evenementId: id, billetIds: ids, nonPayes: z.boolean().default(false) });
 
 export const selectionBilletsSchema = z.object({ evenementId: id, billetIds: ids });
 export const reimpressionSchema = z.object({ billetIds: ids });
@@ -58,12 +68,17 @@ export type Attribution = z.output<typeof attributionSchema>;
 
 export const STATUTS = ["DISPONIBLE", "RESERVE", "PAYE", "CONSOMME"] as const;
 export type Statut = (typeof STATUTS)[number];
+/** Filtre de la liste : les statuts, plus « consommé non payé ». */
+export const FILTRES_STATUT = [...STATUTS, "CONSOMME_NON_PAYE"] as const;
+export type FiltreStatut = (typeof FILTRES_STATUT)[number];
 
 export type FiltresBillets = {
   evenementId: string;
   q?: string;
   typeId?: string;
-  statut?: Statut;
+  statut?: FiltreStatut;
+  /** Id d'un responsable, ou « aucun » pour les billets sans responsable. */
+  responsableId?: string;
   sampanaId?: number;
   page?: number;
 };

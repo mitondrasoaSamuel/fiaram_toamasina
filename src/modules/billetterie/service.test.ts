@@ -64,13 +64,25 @@ describe("attribution", () => {
     expect(st).toMatchObject({ total: 13, attribues: 5, reserves: 5, payes: 0, restants: 8, recu: 0, resteAEncaisser: 25000 });
   });
 
-  it("refuse s'il ne reste pas assez de billets", async () => {
-    const { e, vip } = await concert();
-    await expect(svc.attribuer(attribuer({ evenementId: e.id, typeId: vip.id, personneId: rakoto, nombre: 4 }), u)).rejects.toMatchObject({
-      code: "plusAssezDeBillets",
-      params: { restants: 3 },
-    });
-    expect(await testDb.billet.count({ where: { evenementId: e.id, statut: { not: "DISPONIBLE" } } })).toBe(0);
+  it("stock épuisé : crée les billets manquants à la suite, au même prix", async () => {
+    const { e, standard, vip } = await concert(); // n° 1–10 Standard, 11–13 VIP
+    // Dernier lot : il est simplement prolongé.
+    const r = await svc.attribuer(attribuer({ evenementId: e.id, typeId: vip.id, personneId: rakoto, nombre: 4 }), u);
+    expect(r).toEqual({ numeros: [11, 12, 13, 14], confies: [], crees: [14] });
+    // Un autre prix : nouveau lot après le dernier numéro, compté avec le lot d'origine.
+    const s = await svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rasoa, nombre: 11, payer: true }), u);
+    expect(s.crees).toEqual([15]);
+    const lots = (await svc.obtenirEvenement(e.id))!.types;
+    expect(lots.map((l) => [l.libelle, l.numeroDebut, l.numeroFin, l.quantite])).toEqual([
+      ["Standard", 1, 10, 10],
+      ["VIP", 11, 14, 4],
+      ["Standard", 15, 15, 1],
+    ]);
+    const stock = await svc.stockParPrix(e.id);
+    expect(stock.prochainNumero).toBe(16);
+    expect(stock.types.map((x) => x.libelle)).toEqual(["Standard", "VIP"]);
+    expect((await svc.listerBillets({ evenementId: e.id, typeId: standard.id })).total).toBe(11);
+    expect((await svc.statistiques(e.id)).recu).toBe(55000);
   });
 
   it("des attributions simultanées ne donnent jamais le même billet deux fois", async () => {
@@ -81,9 +93,10 @@ describe("attribution", () => {
       ),
     );
     const ok = r.filter((x) => x.status === "fulfilled").map((x) => (x as PromiseFulfilledResult<{ numeros: number[] }>).value.numeros).flat();
-    expect(ok).toHaveLength(10);
-    expect(new Set(ok).size).toBe(10);
-    expect(r.filter((x) => x.status === "rejected")).toHaveLength(1);
+    // 6 × 2 billets pour 10 en stock : les 2 derniers sont créés, sans doublon.
+    expect(ok).toHaveLength(12);
+    expect(new Set(ok).size).toBe(12);
+    expect(r.filter((x) => x.status === "rejected")).toHaveLength(0);
   });
 
   it("refuse une personne archivée ou un événement archivé", async () => {
@@ -208,5 +221,96 @@ describe("liste des événements", () => {
     const [b] = await svc.billetsPersonne(e.id, rakoto);
     await svc.payer(e.id, [b!.id], u);
     expect((await svc.consommer(e.id, [b!.id], u))[0]?.numero).toBe(1);
+  });
+});
+
+describe("responsables (vendeurs) et consommation avant paiement", () => {
+  const tranche = (e: string, p: string, de: number, a: number) => ({ evenementId: e, personneId: p, de, a });
+
+  it("confie des tranches, refuse les chevauchements, fait le bilan", async () => {
+    const { e } = await concert(); // n° 1–10 Standard, 11–13 VIP
+    expect(await svc.assignerResponsable(tranche(e.id, rakoto, 1, 4), u)).toEqual({ billets: 4 });
+    await svc.assignerResponsable(tranche(e.id, rasoa, 8, 11), u);
+    await expect(svc.assignerResponsable(tranche(e.id, rasoa, 3, 6), u)).rejects.toMatchObject({ code: "dejaResponsable" });
+    await expect(svc.assignerResponsable(tranche(e.id, rasoa, 12, 20), u)).rejects.toMatchObject({ code: "trancheInvalide" });
+    // Le même responsable peut étendre sa tranche
+    await svc.assignerResponsable(tranche(e.id, rakoto, 3, 5), u);
+    const r = await svc.responsables(e.id);
+    expect(r.map((x) => [x.nom, x.tranches, x.total])).toEqual([
+      ["Rakoto", [{ de: 1, a: 5 }], 5],
+      ["Rasoa", [{ de: 8, a: 11 }], 4],
+    ]);
+    expect((await svc.listerBillets({ evenementId: e.id, responsableId: "aucun" })).items.map((b) => b.numero)).toEqual([6, 7, 12, 13]);
+  });
+
+  it("l'attribution prend dans le stock sans responsable, ou dans celui d'un responsable si demandé", async () => {
+    const { e, standard } = await concert();
+    await svc.assignerResponsable(tranche(e.id, rakoto, 1, 5), u);
+    expect((await svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rasoa, nombre: 2 }), u)).numeros).toEqual([6, 7]);
+    const viaRakoto = await svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rasoa, nombre: 2, responsableId: rakoto }), u);
+    expect(viaRakoto.numeros).toEqual([1, 2]);
+    const b = await testDb.billet.findFirstOrThrow({ where: { evenementId: e.id, numero: 1 } });
+    expect([b.personneId, b.responsableId, b.statut]).toEqual([rasoa, rakoto, "RESERVE"]);
+  });
+
+  it("responsable à court : on lui confie un billet libre, puis un nouveau quand tout est pris", async () => {
+    const { e, standard } = await concert();
+    await svc.assignerResponsable(tranche(e.id, rakoto, 1, 9), u);
+    const achat = (nombre: number, responsableId: string | null = rakoto) =>
+      svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rasoa, nombre, responsableId }), u);
+    await achat(9);
+    // Il a tout vendu : le n° 10, libre, lui est ajouté.
+    expect(await achat(1)).toEqual({ numeros: [10], confies: [10], crees: [] });
+    // Plus aucun Standard : un nouveau billet (après les VIP), à son nom.
+    expect(await achat(1)).toEqual({ numeros: [14], confies: [], crees: [14] });
+    expect((await svc.responsables(e.id))[0]).toMatchObject({ total: 11, vendus: 11 });
+    // Sans responsable et plus rien de libre : nouveau billet aussi.
+    expect((await achat(1, null)).crees).toEqual([15]);
+  });
+
+  it("consommer sans paiement : refusé par défaut, accepté explicitement, puis encaissé plus tard", async () => {
+    const { e, standard } = await concert();
+    await svc.assignerResponsable(tranche(e.id, rakoto, 1, 3), u);
+    await svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rasoa, nombre: 1 }), u); // n° 4 réservé
+    const [b1, b4, b5] = await Promise.all(
+      [1, 4, 5].map((n) => testDb.billet.findFirstOrThrow({ where: { evenementId: e.id, numero: n } })),
+    );
+    await expect(svc.consommer(e.id, [b4!.id], u)).rejects.toMatchObject({ code: "billetNonPaye" });
+    // Sans acheteur ni responsable : impossible, personne à qui réclamer l'argent
+    await expect(svc.consommer(e.id, [b5!.id], u, { nonPayes: true })).rejects.toMatchObject({ code: "billetSansResponsable" });
+
+    const t = await svc.consommer(e.id, [b1!.id, b4!.id], u, { nonPayes: true });
+    expect(t.map((x) => [x.numero, x.nonPaye, x.responsable])).toEqual([
+      [1, true, "Rakoto"],
+      [4, true, null],
+    ]);
+    let st = await svc.statistiques(e.id);
+    expect(st).toMatchObject({ consommes: 2, consommesNonPayes: 2, montantConsommesNonPayes: 10000, payes: 0, recu: 0, resteAEncaisser: 10000 });
+    expect((await svc.consommesNonPayes(e.id)).map((b) => b.numero)).toEqual([1, 4]);
+    expect((await svc.listerBillets({ evenementId: e.id, statut: "CONSOMME_NON_PAYE" })).total).toBe(2);
+    // Rien à verser : aucun argent reçu
+    await expect(svc.verser(e.id, u)).rejects.toMatchObject({ code: "rienAVerser" });
+    // Un responsable ne peut pas rendre un billet consommé dont il doit l'argent
+    await expect(svc.retirerResponsable(tranche(e.id, rakoto, 1, 3), u)).rejects.toMatchObject({ code: "responsableNecessaire" });
+
+    // Encaissement après coup : le billet reste consommé, désormais payé
+    await svc.payer(e.id, [b1!.id], u);
+    const apres = await testDb.billet.findUniqueOrThrow({ where: { id: b1!.id } });
+    expect([apres.statut, apres.montantPaye, !!apres.payeAt]).toEqual(["CONSOMME", 5000, true]);
+    st = await svc.statistiques(e.id);
+    expect(st).toMatchObject({ consommesNonPayes: 1, payes: 1, recu: 5000, nonVerse: 5000 });
+    expect((await svc.responsables(e.id))[0]).toMatchObject({ nom: "Rakoto", vendus: 1, payes: 1, consommesNonPayes: 0, recu: 5000 });
+  });
+
+  it("un responsable règle des billets sans nom d'acheteur", async () => {
+    const { e } = await concert();
+    await svc.assignerResponsable(tranche(e.id, rakoto, 1, 2), u);
+    const billets = await testDb.billet.findMany({ where: { evenementId: e.id, numero: { in: [1, 2] } } });
+    expect((await svc.payer(e.id, billets.map((b) => b.id), u)).montant).toBe(10000);
+    const r = await svc.responsables(e.id);
+    expect(r[0]).toMatchObject({ vendus: 2, payes: 2, recu: 10000, aEncaisser: 0 });
+    // Payé sans acheteur : consommable directement
+    const t = await svc.consommer(e.id, [billets[0]!.id], u);
+    expect(t[0]?.nonPaye).toBe(false);
   });
 });

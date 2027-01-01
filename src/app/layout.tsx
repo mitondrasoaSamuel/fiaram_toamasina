@@ -36,7 +36,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <BrandStyle primaire={marque.couleurPrimaire} bandeau={marque.couleurBandeau} />
       </head>
-      <body className="min-h-dvh">
+      {/* Des extensions (ColorZilla, Grammarly…) ajoutent des attributs à <body> : sans incidence. */}
+      <body className="min-h-dvh" suppressHydrationWarning>
         <NextIntlClientProvider>
           <Providers>{children}</Providers>
         </NextIntlClientProvider>

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Banknote, Loader2, Printer, Ticket, TicketCheck, Undo2 } from "lucide-react";
+import { Banknote, ChevronDown, Loader2, Printer, Ticket, TicketCheck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,6 +25,7 @@ type Billet = {
   id: string;
   numero: number;
   statut: "DISPONIBLE" | "RESERVE" | "PAYE" | "CONSOMME";
+  payeAt: Date | string | null;
   type: { libelle: string | null; prix: number };
   _count: { impressions: number };
 };
@@ -54,7 +55,10 @@ export function BilletsPersonneDialog({
   const [billets, setBillets] = useState<Billet[] | null>(null);
   const [choixReserves, setChoixReserves] = useState<Set<string>>(new Set());
   const [choixPayes, setChoixPayes] = useState<Set<string>>(new Set());
-  const [enCours, demarrer] = useTransition();
+  // Seul le bouton cliqué passe en chargement.
+  const [enCours, setEnCours] = useState<string | null>(null);
+  // Les billets déjà consommés peuvent être nombreux : repliés par défaut.
+  const [voirConsommes, setVoirConsommes] = useState(false);
 
   const charger = useCallback(async () => {
     const r = await billetsPersonneAction({ evenementId, personneId: personne.id });
@@ -67,7 +71,9 @@ export function BilletsPersonneDialog({
 
   const reserves = billets?.filter((b) => b.statut === "RESERVE") ?? [];
   const payes = billets?.filter((b) => b.statut === "PAYE") ?? [];
-  const consommes = billets?.filter((b) => b.statut === "CONSOMME") ?? [];
+  const consommes = billets?.filter((b) => b.statut === "CONSOMME" && b.payeAt) ?? [];
+  // Entrés avant d'avoir payé : l'argent reste à encaisser.
+  const nonPayes = billets?.filter((b) => b.statut === "CONSOMME" && !b.payeAt) ?? [];
   const selRes = reserves.filter((b) => choixReserves.has(b.id));
   const selPay = payes.filter((b) => choixPayes.has(b.id));
 
@@ -76,25 +82,45 @@ export function BilletsPersonneDialog({
     router.refresh();
   };
 
-  const executer = (fn: () => Promise<{ ok: boolean; error?: string; params?: Record<string, string | number> }>, succes: string) =>
-    demarrer(async () => {
-      const r = await fn();
-      if (!r.ok) {
-        toast.error(tErr(r.error, r.params));
-        await apres();
-        return;
-      }
-      toast.success(succes);
+  // Le contenu reste affiché pendant la fermeture (il est rechargé à la réouverture).
+  const fermer = () => setOuvert(false);
+
+  /** Encaisse puis ferme la fenêtre ; en cas d'échec elle reste ouverte, à jour. */
+  const encaisser = async (cle: string, billetIds: string[], succes: string) => {
+    setEnCours(cle);
+    const r = await payerAction({ evenementId, billetIds });
+    if (!r.ok) {
+      toast.error(tErr(r.error, r.params));
       await apres();
-    });
+    } else {
+      toast.success(succes);
+      fermer();
+      router.refresh();
+    }
+    setEnCours(null);
+  };
+
+  const reimprimer = async (id: string) => {
+    setEnCours(id);
+    const r = await reimprimerAction({ billetIds: [id] });
+    if (!r.ok) toast.error(tErr(r.error));
+    else {
+      imprimer(r.data);
+      await apres();
+    }
+    setEnCours(null);
+  };
 
   return (
     <Dialog
       open={ouvert}
       onOpenChange={(o) => {
         setOuvert(o);
-        if (o) void charger();
-        else setBillets(null);
+        if (o) {
+          setBillets(null);
+          setVoirConsommes(false);
+          void charger();
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -131,7 +157,7 @@ export function BilletsPersonneDialog({
                     {droits.retirer ? (
                       <Confirmation
                         declencheur={
-                          <Button variant="ghost" size="sm" disabled={enCours || selRes.length === 0}>
+                          <Button variant="ghost" size="sm" disabled={selRes.length === 0}>
                             <Undo2 />
                             {t("retirer")}
                           </Button>
@@ -140,23 +166,61 @@ export function BilletsPersonneDialog({
                         description={t("retirerTexte", { numeros: selRes.map((b) => b.numero).join(", ") })}
                         libelleConfirmer={t("retirer")}
                         destructif
-                        onConfirmer={async () =>
-                          executer(() => retirerAction({ evenementId, billetIds: selRes.map((b) => b.id) }), t("retiresOk", { n: selRes.length }))
+                        onConfirmer={async () => {
+                          const r = await retirerAction({ evenementId, billetIds: selRes.map((b) => b.id) });
+                          if (!r.ok) toast.error(tErr(r.error, r.params));
+                          else toast.success(t("retiresOk", { n: selRes.length }));
+                          await apres();
+                        }}
+                      />
+                    ) : null}
+                    {droits.consommer ? (
+                      <Confirmation
+                        declencheur={
+                          <Button variant="ghost" size="sm" disabled={selRes.length === 0}>
+                            <TicketCheck />
+                            {t("consommerSansPaiement")}
+                          </Button>
                         }
+                        titre={t("consommerSansPaiement")}
+                        description={
+                          <>
+                            {t("consommerNonPayeTexte", {
+                              montant: formatAriary(selRes.reduce((s, b) => s + b.type.prix, 0)),
+                              qui: personne.nom,
+                            })}
+                            <span className="text-foreground tabular mt-2 block font-medium">n° {selRes.map((b) => b.numero).join(", ")}</span>
+                          </>
+                        }
+                        libelleConfirmer={t("consommerSansPaiement")}
+                        destructif
+                        onConfirmer={async () => {
+                          const r = await consommerAction({ evenementId, billetIds: selRes.map((b) => b.id), nonPayes: true });
+                          if (!r.ok) {
+                            toast.error(tErr(r.error, r.params));
+                            await apres();
+                            return false;
+                          }
+                          toast.success(t("consommesOk", { n: r.data.tickets.length }));
+                          imprimer(r.data);
+                          fermer();
+                          router.refresh();
+                        }}
                       />
                     ) : null}
                     {droits.encaisser ? (
                       <Button
                         size="sm"
-                        disabled={enCours || selRes.length === 0}
+                        disabled={enCours === "reserves" || selRes.length === 0}
                         onClick={() =>
-                          executer(
-                            () => payerAction({ evenementId, billetIds: selRes.map((b) => b.id) }),
+                          void encaisser(
+                            "reserves",
+                            selRes.map((b) => b.id),
                             t("payesOk", { n: selRes.length, montant: formatAriary(selRes.reduce((s, b) => s + b.type.prix, 0)) }),
                           )
                         }
                       >
-                        <Banknote />
+                        {enCours === "reserves" ? <Loader2 className="animate-spin" /> : <Banknote />}
                         {t("payer")} · {formatAriary(selRes.reduce((s, b) => s + b.type.prix, 0))}
                       </Button>
                     ) : null}
@@ -177,7 +241,7 @@ export function BilletsPersonneDialog({
                   droits.consommer ? (
                     <Confirmation
                       declencheur={
-                        <Button size="sm" disabled={enCours || selPay.length === 0}>
+                        <Button size="sm" disabled={selPay.length === 0}>
                           <TicketCheck />
                           {t("confirmerConsommation", { n: selPay.length })}
                         </Button>
@@ -201,7 +265,8 @@ export function BilletsPersonneDialog({
                         }
                         toast.success(t("consommesOk", { n: r.data.tickets.length }));
                         imprimer(r.data);
-                        await apres();
+                        fermer();
+                        router.refresh();
                       }}
                     />
                   ) : null
@@ -209,10 +274,48 @@ export function BilletsPersonneDialog({
               />
             ) : null}
 
+            {nonPayes.length > 0 ? (
+              <section>
+                <h3 className="text-destructive mb-2 flex items-center gap-2 text-xs font-medium">
+                  <span className="bg-destructive size-1.5 rounded-full" aria-hidden />
+                  {t("consommesNonPayesSection")}
+                </h3>
+                <ul className="bg-danger-soft/60 divide-background divide-y rounded-xl">
+                  {nonPayes.map((b) => (
+                    <li key={b.id} className="flex items-center gap-3 px-3.5 py-2">
+                      <Ligne b={b} />
+                      {droits.encaisser ? (
+                        <Button
+                          size="sm"
+                          disabled={enCours === b.id}
+                          onClick={() => void encaisser(b.id, [b.id], t("encaisseOk", { numero: b.numero, montant: formatAriary(b.type.prix) }))}
+                        >
+                          {enCours === b.id ? <Loader2 className="animate-spin" /> : <Banknote />}
+                          {t("payer")}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
             {consommes.length > 0 ? (
               <section>
-                <h3 className="text-muted-foreground mb-2 text-xs font-medium">{t("consommesSection")}</h3>
-                <ul className="bg-muted/50 divide-background divide-y rounded-xl">
+                <h3>
+                  <button
+                    type="button"
+                    aria-expanded={voirConsommes}
+                    onClick={() => setVoirConsommes((v) => !v)}
+                    className="bg-muted/50 hover:bg-muted text-muted-foreground flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors"
+                  >
+                    <span>
+                      {t("consommesSection")} <span className="tabular">({consommes.length})</span>
+                    </span>
+                    <ChevronDown className={cn("size-4 transition-transform", voirConsommes && "rotate-180")} />
+                  </button>
+                </h3>
+                <ul hidden={!voirConsommes} className="bg-muted/50 divide-background mt-1 max-h-64 divide-y overflow-y-auto rounded-xl">
                   {consommes.map((b) => (
                     <li key={b.id} className="flex items-center gap-3 px-3.5 py-2">
                       <Ligne b={b} />
@@ -221,19 +324,12 @@ export function BilletsPersonneDialog({
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          disabled={enCours}
+                          disabled={enCours === b.id}
                           aria-label={`${t("reimprimer")} n° ${b.numero}`}
                           title={t("reimprimer")}
-                          onClick={() =>
-                            demarrer(async () => {
-                              const r = await reimprimerAction({ billetIds: [b.id] });
-                              if (!r.ok) return void toast.error(tErr(r.error));
-                              imprimer(r.data);
-                              await apres();
-                            })
-                          }
+                          onClick={() => void reimprimer(b.id)}
                         >
-                          <Printer />
+                          {enCours === b.id ? <Loader2 className="animate-spin" /> : <Printer />}
                         </Button>
                       ) : null}
                     </li>

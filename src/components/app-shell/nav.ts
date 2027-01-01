@@ -11,8 +11,7 @@ import {
   UserCog,
   Users,
   Wallet,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, HandCoins } from "lucide-react";
 import type { Espace, Permission } from "@/modules/auth/permissions";
 
 export type NavCle =
@@ -21,6 +20,7 @@ export type NavCle =
   | "motifs"
   | "evenements"
   | "billets"
+  | "responsables"
   | "personnes"
   | "sampana"
   | "utilisateurs"
@@ -55,6 +55,7 @@ const ESPACE: Record<Espace, NavSection> = {
       { href: "/billetterie", cle: "tableauDeBord", icon: LayoutDashboard, permission: "billet.lire" },
       { href: "/billetterie/evenements", cle: "evenements", icon: CalendarDays, permission: "billet.lire" },
       { href: "/billetterie/billets", cle: "billets", icon: Ticket, permission: "billet.lire" },
+      { href: "/billetterie/responsables", cle: "responsables", icon: HandCoins, permission: "billet.lire" },
     ],
   },
 };
