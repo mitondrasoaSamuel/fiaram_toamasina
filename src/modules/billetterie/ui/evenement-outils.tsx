@@ -104,7 +104,7 @@ export function ArchiverEvenement({ id, archive }: { id: string; archive: boolea
   const executer = async () => {
     const r = await archiverEvenementAction({ id, archive: !archive });
     if (!r.ok) {
-      toast.error(tErr(r.error));
+      toast.error(tErr(r.error, r.params));
       return false;
     }
     toast.success(archive ? t("restaureOk") : t("archiveOk"));

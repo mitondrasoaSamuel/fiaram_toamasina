@@ -27,6 +27,7 @@ export type Libelles = {
   colonnes: { ordre: string; daty: string; piece: string; antony: string; miditra: string; mivoaka: string; sisa: string; fanamarinana: string };
   /** « decimales » : 150 000,00 — « ariary » : 150 000 Ar. */
   montants: FormatMontants;
+  report: string;
   total: string;
   annulee: string;
   signataires: [string, string, string, string];
@@ -90,6 +91,12 @@ export async function genererXlsx(lignes: LigneExport[], totaux: { encaissements
   ws.autoFilter = { from: "A4", to: "H4" };
 
   const format = l.montants === "ariary" ? '#,##0 "Ar"' : "#,##0.00";
+  const report = soldeReport(lignes);
+  if (report !== 0) {
+    const r = ws.addRow({ antony: l.report, sisa: report });
+    r.font = { bold: true };
+    r.getCell("sisa").numFmt = format;
+  }
   for (const [i, o] of lignes.entries()) {
     const r = ws.addRow({
       ordre: i + 1,
@@ -233,6 +240,12 @@ export async function genererPdf(
   };
 
   nouvellePage();
+
+  const report = soldeReport(lignes);
+  if (report !== 0) {
+    ligneValeurs(["", "", "", l.report, "", "", montantRegistre(report, l.montants), ""], { font: gras });
+    y -= hLigne;
+  }
 
   for (const [i, o] of lignes.entries()) {
     if (y - hLigne < marge + 24) nouvellePage();

@@ -213,6 +213,15 @@ describe("liste des événements", () => {
     expect((await svc.listerEvenements({ archives: true, q: "fiderana" })).map((x) => x.id)).toEqual([e.id]);
   });
 
+  it("refuse la clôture tant que des billets payés ne sont pas versés en caisse", async () => {
+    const { e, vip } = await concert();
+    await svc.attribuer(attribuer({ evenementId: e.id, typeId: vip.id, personneId: rakoto, nombre: 1, payer: true }), u);
+    await expect(svc.archiverEvenement(e.id, true, u)).rejects.toMatchObject({ code: "versementRequis", params: { n: 1 } });
+    await svc.verser(e.id, u);
+    await svc.archiverEvenement(e.id, true, u);
+    expect((await svc.obtenirEvenement(e.id))?.archiveAt).not.toBeNull();
+  });
+
   it("un événement clôturé : plus d'attribution, mais paiement et consommation possibles", async () => {
     const { e, standard } = await concert();
     await svc.attribuer(attribuer({ evenementId: e.id, typeId: standard.id, personneId: rakoto, nombre: 1 }), u);

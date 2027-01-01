@@ -14,7 +14,6 @@ export function useImpression() {
       duplicata: t("duplicata"),
       nonPaye: t("nonPayeTicket"),
       responsable: (nom) => t("responsableTicket", { nom }),
-      numero: t("numero"),
       nombre: (n) => t("nombreTicket", { n }),
       total: (montant) => t("totalTicket", { montant }),
       consommeLe: (date) => t("imprimeLe", { date }),

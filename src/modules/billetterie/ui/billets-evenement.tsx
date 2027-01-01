@@ -18,7 +18,7 @@ import { billetterieService } from "..";
 import { FILTRES_STATUT, type FiltreStatut, type Statut } from "../schemas";
 import { estConsommeNonPaye } from "../service";
 import { AttribuerDialog } from "./attribuer-dialog";
-import { ArchiverEvenement } from "./evenement-outils";
+import { ArchiverEvenement, VerserBouton } from "./evenement-outils";
 import { BilletsPersonneDialog } from "./billets-personne-dialog";
 import { ActionsBillet } from "./responsables";
 
@@ -108,6 +108,9 @@ export async function BilletsEvenement({
         description={`${t("title")} · ${format.dateTime(new Date(`${depuisDateDb(evenement.date)}T12:00:00Z`), { dateStyle: "full", timeZone: "UTC" })}`}
         actions={
           <>
+            {peut(u.roles, "billet.verser") && st.nonVerse > 0 ? (
+              <VerserBouton evenementId={evenement.id} montant={st.nonVerse} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} />
+            ) : null}
             {peut(u.roles, "billet.evenements.gerer") ? <ArchiverEvenement id={evenement.id} archive={!!evenement.archiveAt} /> : null}
             {peut(u.roles, "billet.attribuer") && !evenement.archiveAt ? (
               <AttribuerDialog

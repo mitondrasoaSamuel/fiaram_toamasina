@@ -13,6 +13,7 @@ const l: Libelles = {
   genereLe: "28/12/2026",
   colonnes: { ordre: "Ordre", daty: "Daty", piece: "Pièce", antony: "Antony", miditra: "Vola miditra", mivoaka: "Vola mivoaka", sisa: "Vola sisa", fanamarinana: "Fanamarinana" },
   montants: "decimales",
+  report: "Vola sisa teo aloha",
   total: "TOTAL",
   annulee: "ANNULÉE",
   signataires: ["Mpanamarina", "Mpiandraikitra", "Mpitam-bola", "Mpitan-tsoratra"],
@@ -43,19 +44,20 @@ describe("exports", () => {
     await wb.xlsx.load(buf as never);
     const ws = wb.worksheets[0]!;
     expect(ws.getRow(4).values).toEqual([undefined, "Ordre", "Daty", "Pièce", "Antony", "Vola miditra", "Vola mivoaka", "Vola sisa", "Fanamarinana"]);
-    // Pas de ligne de report : la première opération suit l'en-tête.
-    expect([ws.getRow(5).getCell(1).value, ws.getRow(5).getCell(4).value, ws.getRow(5).getCell(5).value]).toEqual([1, "Rakitra alahady — fanomezana — Rasoanirina Hélène", 1000]);
-    expect(ws.getRow(5).getCell(5).numFmt).toBe("#,##0.00");
-    expect([ws.getRow(6).getCell(6).value, ws.getRow(6).getCell(8).value]).toEqual([400, "Rabe"]);
-    expect(ws.getRow(7).font?.strike).toBe(true);
-    expect(ws.getRow(7).getCell(8).value).toBe("ANNULÉE : Doublon");
-    expect([ws.getRow(8).getCell(4).value, ws.getRow(8).getCell(7).value]).toEqual(["TOTAL", 5600]);
-    expect(ws.getRow(11).getCell(2).value).toBe("Mpanamarina");
+    // Report du solde antérieur, puis la première opération.
+    expect([ws.getRow(5).getCell(4).value, ws.getRow(5).getCell(7).value]).toEqual(["Vola sisa teo aloha", 5000]);
+    expect([ws.getRow(6).getCell(1).value, ws.getRow(6).getCell(4).value, ws.getRow(6).getCell(5).value]).toEqual([1, "Rakitra alahady — fanomezana — Rasoanirina Hélène", 1000]);
+    expect(ws.getRow(6).getCell(5).numFmt).toBe("#,##0.00");
+    expect([ws.getRow(7).getCell(6).value, ws.getRow(7).getCell(8).value]).toEqual([400, "Rabe"]);
+    expect(ws.getRow(8).font?.strike).toBe(true);
+    expect(ws.getRow(8).getCell(8).value).toBe("ANNULÉE : Doublon");
+    expect([ws.getRow(9).getCell(4).value, ws.getRow(9).getCell(7).value]).toEqual(["TOTAL", 5600]);
+    expect(ws.getRow(12).getCell(2).value).toBe("Mpanamarina");
 
     // Montants en ariary, au choix
     const wb2 = new ExcelJS.Workbook();
     await wb2.xlsx.load((await genererXlsx(lignes, { encaissements: 1000, decaissements: 400 }, { ...l, montants: "ariary" })) as never);
-    expect(wb2.worksheets[0]!.getRow(5).getCell(5).numFmt).toBe('#,##0 "Ar"');
+    expect(wb2.worksheets[0]!.getRow(6).getCell(5).numFmt).toBe('#,##0 "Ar"');
   });
 
   it("montant au format du registre", () => {

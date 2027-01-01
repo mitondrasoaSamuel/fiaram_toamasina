@@ -290,6 +290,6 @@ test("responsable à court : un billet lui est ajouté, puis créé quand le sto
   await expect.poll(async () => (await tickets(page)).length).toBe(1);
   const [ticket] = await tickets(page);
   expect(ticket).toContain("3 billets");
-  expect(ticket).toContain("1 · 2 · 3");
+  expect(ticket).not.toMatch(/N°\s*1/);
   expect(ticket).toMatch(/NON PAYÉ · 30\s000\sAr/);
 });

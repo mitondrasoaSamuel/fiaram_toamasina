@@ -47,6 +47,7 @@ export async function GET(req: Request) {
       fanamarinana: tx("fanamarinana"),
     },
     montants: sp.montants === "ariary" ? "ariary" : "decimales",
+    report: tx("report"),
     total: tx("total"),
     annulee: t("annulee").toUpperCase(),
     signataires: [tx("mpanamarina"), tx("mpiandraikitra"), tx("mpitamBola"), tx("mpitanTsoratra")],

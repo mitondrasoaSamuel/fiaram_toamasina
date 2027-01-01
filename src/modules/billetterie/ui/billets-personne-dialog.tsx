@@ -57,7 +57,7 @@ export function BilletsPersonneDialog({
   const [choixPayes, setChoixPayes] = useState<Set<string>>(new Set());
   // Seul le bouton cliqué passe en chargement.
   const [enCours, setEnCours] = useState<string | null>(null);
-  // Les billets déjà consommés peuvent être nombreux : repliés par défaut.
+  // Au-delà de 5 billets consommés, la liste est repliée pour garder les actions visibles.
   const [voirConsommes, setVoirConsommes] = useState(false);
 
   const charger = useCallback(async () => {
@@ -301,46 +301,88 @@ export function BilletsPersonneDialog({
             ) : null}
 
             {consommes.length > 0 ? (
-              <section>
-                <h3>
-                  <button
-                    type="button"
-                    aria-expanded={voirConsommes}
-                    onClick={() => setVoirConsommes((v) => !v)}
-                    className="bg-muted/50 hover:bg-muted text-muted-foreground flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors"
-                  >
-                    <span>
-                      {t("consommesSection")} <span className="tabular">({consommes.length})</span>
-                    </span>
-                    <ChevronDown className={cn("size-4 transition-transform", voirConsommes && "rotate-180")} />
-                  </button>
-                </h3>
-                <ul hidden={!voirConsommes} className="bg-muted/50 divide-background mt-1 max-h-64 divide-y overflow-y-auto rounded-xl">
-                  {consommes.map((b) => (
-                    <li key={b.id} className="flex items-center gap-3 px-3.5 py-2">
-                      <Ligne b={b} />
-                      <span className="text-muted-foreground hidden text-xs sm:inline">{t("dejaImprime", { n: b._count.impressions })}</span>
-                      {droits.reimprimer ? (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={enCours === b.id}
-                          aria-label={`${t("reimprimer")} n° ${b.numero}`}
-                          title={t("reimprimer")}
-                          onClick={() => void reimprimer(b.id)}
-                        >
-                          {enCours === b.id ? <Loader2 className="animate-spin" /> : <Printer />}
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <ListeConsommes
+                billets={consommes}
+                ouvert={consommes.length <= 5 || voirConsommes}
+                repliable={consommes.length > 5}
+                onToggle={() => setVoirConsommes((v) => !v)}
+                titre={t("consommesSection")}
+                dejaImprime={(n) => t("dejaImprime", { n })}
+                reimprimer={droits.reimprimer ? t("reimprimer") : null}
+                enCours={enCours}
+                onReimprimer={(id) => void reimprimer(id)}
+              />
             ) : null}
           </div>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ListeConsommes({
+  billets,
+  ouvert,
+  repliable,
+  onToggle,
+  titre,
+  dejaImprime,
+  reimprimer,
+  enCours,
+  onReimprimer,
+}: {
+  billets: Billet[];
+  ouvert: boolean;
+  repliable: boolean;
+  onToggle: () => void;
+  titre: string;
+  dejaImprime: (n: number) => string;
+  reimprimer: string | null;
+  enCours: string | null;
+  onReimprimer: (id: string) => void;
+}) {
+  return (
+    <section>
+      {repliable ? (
+        <h3>
+          <button
+            type="button"
+            aria-expanded={ouvert}
+            onClick={onToggle}
+            className="bg-muted/50 hover:bg-muted text-muted-foreground flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors"
+          >
+            <span>
+              {titre} <span className="tabular">({billets.length})</span>
+            </span>
+            <ChevronDown className={cn("size-4 transition-transform", ouvert && "rotate-180")} />
+          </button>
+        </h3>
+      ) : (
+        <h3 className="text-muted-foreground mb-2 text-xs font-medium">
+          {titre} <span className="tabular">({billets.length})</span>
+        </h3>
+      )}
+      <ul hidden={!ouvert} className="bg-muted/50 divide-background mt-1 max-h-64 divide-y overflow-y-auto rounded-xl">
+        {billets.map((b) => (
+          <li key={b.id} className="flex items-center gap-3 px-3.5 py-2">
+            <Ligne b={b} />
+            <span className="text-muted-foreground hidden text-xs sm:inline">{dejaImprime(b._count.impressions)}</span>
+            {reimprimer ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={enCours === b.id}
+                aria-label={`${reimprimer} n° ${b.numero}`}
+                title={reimprimer}
+                onClick={() => onReimprimer(b.id)}
+              >
+                {enCours === b.id ? <Loader2 className="animate-spin" /> : <Printer />}
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

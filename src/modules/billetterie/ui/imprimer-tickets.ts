@@ -4,7 +4,6 @@ export type LibellesTicket = {
   duplicata: string;
   nonPaye: string;
   responsable: (nom: string) => string;
-  numero: string;
   nombre: (n: number) => string;
   total: (montant: string) => string;
   consommeLe: (date: string) => string;
@@ -31,13 +30,11 @@ function regrouper(tickets: Ticket[]): Ticket[][] {
 function corpsBillets(groupe: Ticket[], l: LibellesTicket) {
   const t = groupe[0]!;
   const type = (x: Ticket) => `${x.type ? `${echapper(x.type)} · ` : ""}${echapper(l.formatPrix(x.prix))}`;
-  if (groupe.length === 1) {
-    return `<p class="numero"><span>${echapper(l.numero)}</span>${t.numero}</p>
-  <p class="type">${type(t)}</p>`;
-  }
+  const compte = `<p class="numero${groupe.length > 1 ? " plusieurs" : ""}">${echapper(l.nombre(groupe.length))}</p>`;
+  if (groupe.length === 1) return `${compte}\n  <p class="type">${type(t)}</p>`;
   const parType = new Map<string, number>();
   for (const x of groupe) parType.set(type(x), (parType.get(type(x)) ?? 0) + 1);
-  return `<p class="numero plusieurs"><span>${echapper(l.nombre(groupe.length))}</span>${echapper(l.numero)} ${groupe.map((x) => x.numero).join(" · ")}</p>
+  return `${compte}
   ${[...parType].map(([libelle, n]) => `<p class="type">${n} × ${libelle}</p>`).join("")}
   <p class="total">${echapper(l.total(l.formatPrix(groupe.reduce((s, x) => s + x.prix, 0))))}</p>`;
 }
@@ -74,9 +71,8 @@ body { font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #000; overf
 .eglise { font-size: 12pt; font-weight: 700; }
 .evenement { font-size: 13pt; font-weight: 700; margin-top: 1mm; }
 .petit { font-size: 9pt; margin-top: 0.8mm; }
-.numero { font-size: 30pt; font-weight: 800; margin: 3mm 0 1mm; font-variant-numeric: tabular-nums; }
-.numero span { display: block; font-size: 9pt; font-weight: 400; }
-.numero.plusieurs { font-size: 18pt; }
+.numero { font-size: 22pt; font-weight: 800; margin: 3mm 0 1mm; }
+.numero.plusieurs { font-size: 20pt; }
 .type { font-size: 11pt; }
 .total { font-size: 12pt; font-weight: 700; margin-top: 1mm; }
 .personne { font-size: 12pt; font-weight: 600; margin-top: 2mm; }

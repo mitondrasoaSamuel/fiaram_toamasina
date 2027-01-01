@@ -3,6 +3,7 @@ import { audit } from "@/lib/audit";
 import { aujourdhui, depuisDateDb, versDateDb } from "@/lib/dates";
 import type { Db } from "@/lib/db-factory";
 import { DomainError } from "@/lib/errors";
+import { formatAriary } from "@/lib/money";
 import { verrouiller } from "@/lib/locks";
 import { bornesPage, construirePage } from "@/lib/pagination";
 import {
@@ -66,6 +67,18 @@ async function evenementOuvert(tx: Db, evenementId: string) {
   const e = await tx.evenement.findUnique({ where: { id: evenementId } });
   if (!e) throw new DomainError("introuvable");
   return e;
+}
+
+/** La clôture attend que tout l'argent déjà encaissé soit versé en caisse. */
+async function exigerVersementAvantCloture(tx: Db, evenementId: string) {
+  const nonVerses = await tx.billet.aggregate({
+    where: { evenementId, payeAt: { not: null }, versementId: null },
+    _count: { _all: true },
+    _sum: { montantPaye: true },
+  });
+  if (nonVerses._count._all > 0) {
+    throw new DomainError("versementRequis", { n: nonVerses._count._all, montant: formatAriary(nonVerses._sum.montantPaye ?? 0) });
+  }
 }
 
 /** Recharge les billets demandés et vérifie qu'ils appartiennent tous à l'événement. */
@@ -246,6 +259,7 @@ export function creerBilletterieService(db: PrismaClient) {
 
     async archiverEvenement(id: string, archive: boolean, utilisateurId: string) {
       await db.$transaction(async (tx) => {
+        if (archive) await exigerVersementAvantCloture(tx, id);
         const r = await tx.evenement.updateMany({ where: { id }, data: { archiveAt: archive ? new Date() : null } });
         if (r.count !== 1) throw new DomainError("introuvable");
         await audit(tx, { utilisateurId, action: archive ? "billet.evenement.archiver" : "billet.evenement.restaurer", entite: "Evenement", entiteId: id });

@@ -5,3 +5,6 @@ Déploiement sur le VPS (fiaram.toamasina.softika.mg, port 3210) et correction d
 
 ### 2026-12-30
 Correction de la redirection du favicon et du contrôle d'origine de l'import derrière Caddy.
+
+### 2027-01-01
+Tickets : nombre de billets à l'impression, liste consommée repliée seulement au-delà de 5, clôture bloquée tant que l'argent payé n'est pas versé, et report du solde antérieur sur le registre.
