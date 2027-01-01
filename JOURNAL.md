@@ -14,3 +14,6 @@ Tableau de bord billetterie global, ticket imprimé plus petit, sélection des b
 
 ### 2027-01-01
 Numéros déjà pris non cliquables, versement en caisse avec signature, statistiques d'un événement archivé, et export du registre ouvert sur « Entre deux dates ».
+
+### 2027-01-01
+Temps réel par WebSocket et navigation plus immédiate : les écrans se mettent à jour sans rechargement, et le menu ouvre la page tout de suite.

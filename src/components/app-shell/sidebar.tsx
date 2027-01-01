@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowLeftRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -59,8 +60,15 @@ function SidebarContenu({ sections, replie }: { sections: NavSection[]; replie: 
   const t = useTranslations("nav");
   const tEsp = useTranslations("espace");
   const chemin = usePathname();
+  const router = useRouter();
   const { marque, espace, espaces } = useShell();
   const IconeEspace = espace ? ICONE_ESPACE[espace] : null;
+
+  useEffect(() => {
+    for (const section of sections) {
+      for (const item of section.items) router.prefetch(item.href);
+    }
+  }, [router, sections]);
 
   // L'entrée la plus spécifique correspondant au chemin est active.
   const hrefActif = sections
@@ -135,6 +143,12 @@ function SidebarContenu({ sections, replie }: { sections: NavSection[]; replie: 
   );
 }
 
+function IndicationNavigation() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return <span className="bg-brand/15 absolute inset-0 rounded-lg" aria-hidden />;
+}
+
 function ItemLien({
   href,
   replie,
@@ -156,11 +170,12 @@ function ItemLien({
       {...rest}
       aria-label={replie ? label : undefined}
       className={cn(
-        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
+        "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
         replie ? "w-10 justify-center px-0" : "w-full",
         className,
       )}
     >
+      <IndicationNavigation />
       {children}
     </Link>
   );

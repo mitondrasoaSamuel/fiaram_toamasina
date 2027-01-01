@@ -5,6 +5,7 @@ import { importService } from "@/modules/administration/import";
 import { memeOrigine } from "@/modules/administration/import/origine";
 import { peut } from "@/modules/auth/permissions";
 import { metaRequete, utilisateurCourant } from "@/modules/auth/session";
+import { publierChangement } from "@/modules/temps-reel/publier";
 
 const json = (corps: unknown, status = 200) => Response.json(corps, { status });
 
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
   const sp = new URL(req.url).searchParams;
   if (sp.get("etape") === "executer") {
     const r = await importService.executer(brut, { dejaVerses: sp.get("verses") === "1" }, u.id);
+    void publierChangement();
     return json(r);
   }
   const r = await importService.apercu(brut);

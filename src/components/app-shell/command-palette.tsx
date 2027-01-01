@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
@@ -29,6 +30,11 @@ export function CommandPalette({ ouverte, onOuverte }: { ouverte: boolean; onOuv
   const { permissions, espaces } = useShell();
   const entrees = toutesLesEntrees(permissions);
   const sections = [...new Set(entrees.map((e) => e.section))];
+
+  useEffect(() => {
+    if (!ouverte) return;
+    for (const e of toutesLesEntrees(permissions)) router.prefetch(e.href);
+  }, [ouverte, permissions, router]);
 
   const aller = (fn: () => void) => {
     onOuverte(false);

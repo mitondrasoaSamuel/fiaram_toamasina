@@ -58,8 +58,7 @@ npm run dev                 # http://localhost:3000
 Pour un usage quotidien sur ce poste (plus rapide que `dev`) :
 
 ```powershell
-npm run build
-node .next/standalone/server.js
+npm start
 ```
 
 Il n'y a pas de « mot de passe oublié » en libre accès : en cas d'oubli, l'administrateur génère un lien de réinitialisation depuis **Utilisateurs** et le transmet à la personne.
@@ -205,6 +204,7 @@ src/
     comptabilite/          caisse, antony, exports
     billetterie/           événements, billets, tickets, versements
     administration/        utilisateurs, paramètres, journal, import, sauvegardes
+    temps-reel/            diffusion WebSocket des changements
     <module>/
       schemas.ts           DTO Zod partagés formulaire ↔ serveur
       actions.ts           Server Actions : session → permission → Zod → service
@@ -215,7 +215,7 @@ src/
   lib/                     db, audit, verrous, montants, dates, erreurs
   i18n/                    configuration et messages fr / mg
 prisma/                    schéma, migrations (avec contraintes CHECK et déclencheurs)
-scripts/                   premier admin, sauvegarde, restauration
+scripts/                   démarrage, passerelle temps réel, premier admin, sauvegarde, restauration
 tests/                     setup Vitest, tests E2E Playwright, fichiers d'exemple
 ```
 

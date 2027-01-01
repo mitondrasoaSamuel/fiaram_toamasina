@@ -5,7 +5,15 @@ import { NextResponse, type NextRequest } from "next/server";
  * la connexion. La vraie vérification (session en base, permissions) est
  * faite côté serveur dans chaque page et chaque action.
  */
-const PUBLIQUES = ["/connexion", "/mot-de-passe-oublie", "/reinitialiser", "/api/fichiers/logo", "/api/favicon", "/robots.txt"];
+const PUBLIQUES = [
+  "/connexion",
+  "/mot-de-passe-oublie",
+  "/reinitialiser",
+  "/api/fichiers/logo",
+  "/api/favicon",
+  "/api/temps-reel/session",
+  "/robots.txt",
+];
 
 /** HTTPS imposé en production, sauf si l'application est volontairement servie en HTTP (COOKIE_SECURE=false). */
 const httpsImpose = () => process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "false";

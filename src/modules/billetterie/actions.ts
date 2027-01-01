@@ -5,6 +5,7 @@ import { ForbiddenError } from "@/lib/errors";
 import { lireMarque } from "@/modules/administration/parametres";
 import { actionProtegee } from "@/modules/auth/garde-action";
 import { peut } from "@/modules/auth/permissions";
+import { publierChangement } from "@/modules/temps-reel/publier";
 import { billetterieService as svc } from ".";
 import type { TicketImprimable } from "./service";
 import {
@@ -24,6 +25,7 @@ import {
 const rafraichir = () => {
   revalidatePath("/billetterie", "layout");
   revalidatePath("/comptabilite", "layout");
+  void publierChangement();
 };
 
 export type ImpressionTickets = {

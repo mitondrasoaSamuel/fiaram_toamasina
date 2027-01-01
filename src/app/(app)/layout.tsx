@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app-shell/app-shell";
+import { TempsReel } from "@/modules/temps-reel/ui/temps-reel";
 import { lireMarque } from "@/modules/administration/parametres";
 import { espacesAccessibles, permissionsDe, type Espace } from "@/modules/auth/permissions";
 import { exigerUtilisateur } from "@/modules/auth/session";
@@ -17,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       replieInitial={jar.get("menu_replie")?.value === "1"}
       marque={marque}
     >
+      <TempsReel />
       {children}
     </AppShell>
   );

@@ -5,7 +5,7 @@ L'organisation du code et les règles transverses sont décrites dans la section
 ## Déploiement sur le VPS
 
 - Code : `/opt/fiaram-toamasina`, projet Docker Compose `fiaram-toamasina` (`deploy/docker-compose.vps.yml`, secrets dans `deploy/.env.vps`).
-- Services : `app` (Next.js standalone, migrations Prisma au démarrage) et `sauvegarde` (mysqldump quotidien dans le volume `sauvegardes`).
+- Services : `app` (Next.js standalone derrière une passerelle WebSocket, migrations Prisma au démarrage) et `sauvegarde` (mysqldump quotidien dans le volume `sauvegardes`).
 - Base : MySQL partagé de `/opt/databases` (conteneur `databases-mysql-1`), joint par le réseau Docker externe `databases`. Base `fiaram_toamasina`, compte dédié `fiaram`.
 - `log_bin_trust_function_creators=1` est activé sur ce MySQL pour que le compte dédié puisse créer les déclencheurs.
 - Exposition : Caddy sur l'hôte (`/etc/caddy/Caddyfile`) publie `fiaram.toamasina.softika.mg` vers `127.0.0.1:3210`.
@@ -19,3 +19,5 @@ L'organisation du code et les règles transverses sont décrites dans la section
 - Ticket imprimé : le nombre de billets, pas leurs numéros, en caractères plus petits. La liste des billets consommés d'une personne n'est repliée qu'au-delà de 5.
 - Billets consommés non payés : recherche, sélection multiple et encaissement de la sélection.
 - Registre exporté : une ligne « Vola sisa teo aloha » apparaît quand la période commence après des opérations antérieures.
+- Temps réel : `scripts/demarrer.mjs` lance Next sur le port interne et la passerelle sur le port public. La passerelle accepte `/temps-reel` seulement si `/api/temps-reel/session` valide le cookie, et `/temps-reel/publier` seulement depuis la boucle locale. Après une écriture, les écrans ouverts se mettent à jour sans recharger la page. Caddy transmet déjà les WebSocket avec `reverse_proxy`.
+- Navigation : le menu précharge les pages et affiche tout de suite un squelette léger pendant le chargement.

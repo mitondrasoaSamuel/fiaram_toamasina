@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionProtegee } from "@/modules/auth/garde-action";
+import { publierChangement } from "@/modules/temps-reel/publier";
 import { personnesService as svc } from ".";
 import {
   basculerSampanaSchema,
@@ -14,7 +15,10 @@ import {
   sampanaSchema,
 } from "./schemas";
 
-const rafraichir = () => revalidatePath("/personnes", "layout");
+const rafraichir = () => {
+  revalidatePath("/personnes", "layout");
+  void publierChangement();
+};
 
 export async function creerPersonneAction(entree: unknown) {
   const r = await actionProtegee("personnes.ecrire", personneSchema, entree, async (d, u) => {
@@ -35,7 +39,9 @@ export async function modifierPersonneAction(entree: unknown) {
 }
 
 export async function creerPersonneRapideAction(entree: unknown) {
-  return actionProtegee("personnes.ecrire", creationRapideSchema, entree, (d, u) => svc.creerRapide(d, u.id));
+  const r = await actionProtegee("personnes.ecrire", creationRapideSchema, entree, (d, u) => svc.creerRapide(d, u.id));
+  if (r.ok) rafraichir();
+  return r;
 }
 
 export async function rechercherPersonnesAction(entree: unknown) {

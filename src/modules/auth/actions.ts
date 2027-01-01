@@ -5,6 +5,7 @@ import { z } from "zod";
 import { redirect } from "next/navigation";
 import { executer } from "@/lib/action";
 import { changerMotDePasseSchema } from "@/modules/administration/utilisateurs/schemas";
+import { publierChangement } from "@/modules/temps-reel/publier";
 import { actionConnectee } from "./garde-action";
 import { PHOTO_PROFIL_MAX } from "./service";
 import { connexionSchema, reinitialiserSchema } from "./schemas";
@@ -58,6 +59,9 @@ export async function changerPhotoAction(entree: unknown) {
       return null;
     },
   );
-  if (r.ok) revalidatePath("/", "layout");
+  if (r.ok) {
+    revalidatePath("/", "layout");
+    void publierChangement();
+  }
   return r;
 }

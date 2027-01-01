@@ -38,10 +38,11 @@ COPY --from=migrate --chown=app:app /migrate /migrate
 WORKDIR /app
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/scripts ./scripts
+COPY --from=build --chown=app:app /app/node_modules/ws ./node_modules/ws
 # Dossier des sauvegardes, écrit par l'application (« Sauvegarder maintenant »).
 RUN mkdir -p /app/sauvegardes && chown app:app /app/sauvegardes
 
 USER app
 EXPOSE 3000
 # Applique les migrations puis démarre le serveur.
-CMD ["sh", "-c", "cd /migrate && npx prisma migrate deploy && cd /app && exec node server.js"]
+CMD ["sh", "-c", "cd /migrate && npx prisma migrate deploy && cd /app && exec node scripts/demarrer.mjs"]

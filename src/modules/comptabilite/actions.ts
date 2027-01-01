@@ -2,10 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { actionProtegee } from "@/modules/auth/garde-action";
+import { publierChangement } from "@/modules/temps-reel/publier";
 import { comptaService as svc } from ".";
 import { annulationSchema, basculerMotifSchema, motifSchema, renommerMotifSchema, saisieSchema } from "./schemas";
 
-const rafraichir = () => revalidatePath("/comptabilite", "layout");
+const rafraichir = () => {
+  revalidatePath("/comptabilite", "layout");
+  void publierChangement();
+};
 
 export async function saisirOperationAction(entree: unknown) {
   // La permission dépend du sens : encaisser ou décaisser.

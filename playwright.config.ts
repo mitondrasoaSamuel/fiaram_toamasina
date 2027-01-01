@@ -23,7 +23,7 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive/ },
   ],
   webServer: {
-    command: `node .next/standalone/server.js`,
+    command: `node scripts/demarrer.mjs`,
     port: PORT,
     reuseExistingServer: false,
     timeout: 120_000,

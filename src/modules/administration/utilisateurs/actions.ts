@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionProtegee } from "@/modules/auth/garde-action";
+import { publierChangement } from "@/modules/temps-reel/publier";
 import { baseUrl, utilisateursService as svc } from ".";
 import {
   basculerActifSchema,
@@ -10,7 +11,10 @@ import {
   modifierUtilisateurSchema,
 } from "./schemas";
 
-const rafraichir = () => revalidatePath("/administration/utilisateurs");
+const rafraichir = () => {
+  revalidatePath("/administration/utilisateurs");
+  void publierChangement();
+};
 
 export async function creerUtilisateurAction(entree: unknown) {
   const r = await actionProtegee("admin.utilisateurs", creerUtilisateurSchema, entree, (d, u) =>
