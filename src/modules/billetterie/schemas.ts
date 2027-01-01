@@ -38,7 +38,24 @@ export const modifierEvenementSchema = z.object({
 });
 
 export const ajouterTypeSchema = typeBilletSchema.extend({ evenementId: id });
-export const archiverEvenementSchema = z.object({ id, archive: z.boolean() });
+export const archiverEvenementSchema = z
+  .object({
+    id,
+    archive: z.boolean(),
+    nom: z.string().trim().max(160).optional(),
+    remarque: z
+      .string()
+      .trim()
+      .max(500)
+      .nullish()
+      .transform((v) => v || null),
+    signature: z.string().max(300 * 1024 * 1.4).nullish(),
+  })
+  .superRefine((d, ctx) => {
+    if (!d.archive) return;
+    if (!d.nom || d.nom.length < 2) ctx.addIssue({ code: "custom", path: ["nom"], message: "required" });
+    if (!d.signature) ctx.addIssue({ code: "custom", path: ["signature"], message: "clotureSignatureRequise" });
+  });
 
 export const attributionSchema = z.object({
   evenementId: id,
@@ -61,7 +78,17 @@ export const consommerSchema = z.object({ evenementId: id, billetIds: ids, nonPa
 export const selectionBilletsSchema = z.object({ evenementId: id, billetIds: ids });
 export const reimpressionSchema = z.object({ billetIds: ids });
 export const billetsPersonneSchema = z.object({ evenementId: id, personneId: id });
-export const versementSchema = z.object({ evenementId: id });
+export const versementSchema = z.object({
+  evenementId: id,
+  nom: z.string().trim().min(2, "required").max(160),
+  remarque: z
+    .string()
+    .trim()
+    .max(500)
+    .nullish()
+    .transform((v) => v || null),
+  signature: z.string().min(1, "clotureSignatureRequise").max(300 * 1024 * 1.4),
+});
 
 export type NouvelEvenement = z.output<typeof evenementSchema>;
 export type Attribution = z.output<typeof attributionSchema>;

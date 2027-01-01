@@ -8,3 +8,9 @@ Correction de la redirection du favicon et du contrôle d'origine de l'import de
 
 ### 2027-01-01
 Tickets : nombre de billets à l'impression, liste consommée repliée seulement au-delà de 5, clôture bloquée tant que l'argent payé n'est pas versé, et report du solde antérieur sur le registre.
+
+### 2027-01-01
+Tableau de bord billetterie global, ticket imprimé plus petit, sélection des billets non payés, et clôture avec versement, nom et signature.
+
+### 2027-01-01
+Numéros déjà pris non cliquables, versement en caisse avec signature, statistiques d'un événement archivé, et export du registre ouvert sur « Entre deux dates ».

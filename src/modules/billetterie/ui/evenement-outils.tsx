@@ -3,16 +3,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Archive, ArchiveRestore, Landmark, Loader2, Plus } from "lucide-react";
+import { ArchiveRestore, Landmark, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Confirmation } from "@/components/ui-kit/confirmation";
 import { MontantInput } from "@/components/ui-kit/montant-input";
 import { Field, sansErreur, useTErreur } from "@/components/form/field";
 import { parseAriary } from "@/lib/money";
-import { ajouterTypeAction, archiverEvenementAction, verserAction } from "../actions";
+import { ajouterTypeAction, archiverEvenementAction } from "../actions";
+import { CloturerDialog } from "./cloturer-dialog";
+import { VerserDialog } from "./verser-dialog";
 
 /** Ajoute un lot de billets : ses numéros suivent le dernier numéro existant. */
 export function AjouterTypeDialog({ evenementId, prochainNumero }: { evenementId: string; prochainNumero: number }) {
@@ -97,47 +98,55 @@ export function AjouterTypeDialog({ evenementId, prochainNumero }: { evenementId
   );
 }
 
-export function ArchiverEvenement({ id, archive }: { id: string; archive: boolean }) {
+export function ArchiverEvenement({
+  id,
+  archive,
+  montantTexte = "",
+  nb = 0,
+  nomSuggere = "",
+}: {
+  id: string;
+  archive: boolean;
+  montantTexte?: string;
+  nb?: number;
+  nomSuggere?: string;
+}) {
   const t = useTranslations("evenements");
   const tErr = useTErreur();
   const router = useRouter();
   const executer = async () => {
-    const r = await archiverEvenementAction({ id, archive: !archive });
+    const r = await archiverEvenementAction({ id, archive: false });
     if (!r.ok) {
       toast.error(tErr(r.error, r.params));
       return false;
     }
-    toast.success(archive ? t("restaureOk") : t("archiveOk"));
+    toast.success(t("restaureOk"));
     router.refresh();
   };
-  if (archive)
-    return (
-      <Button variant="outline" onClick={() => void executer()}>
-        <ArchiveRestore />
-        {t("restaurer")}
-      </Button>
-    );
+  if (!archive) return <CloturerDialog id={id} montantTexte={montantTexte} nb={nb} nomSuggere={nomSuggere} />;
   return (
-    <Confirmation
-      declencheur={
-        <Button variant="ghost">
-          <Archive />
-          {t("archiver")}
-        </Button>
-      }
-      titre={t("archiver")}
-      description={t("archiverTexte")}
-      libelleConfirmer={t("archiver")}
-      onConfirmer={executer}
-    />
+    <Button variant="outline" onClick={() => void executer()}>
+      <ArchiveRestore />
+      {t("restaurer")}
+    </Button>
   );
 }
 
 /** « Verser en caisse » : un encaissement pour les paiements pas encore versés. */
-export function VerserBouton({ evenementId, montant, montantTexte, nb }: { evenementId: string; montant: number; montantTexte: string; nb: number }) {
+export function VerserBouton({
+  evenementId,
+  montant,
+  montantTexte,
+  nb,
+  nomSuggere = "",
+}: {
+  evenementId: string;
+  montant: number;
+  montantTexte: string;
+  nb: number;
+  nomSuggere?: string;
+}) {
   const t = useTranslations("evenements");
-  const tErr = useTErreur();
-  const router = useRouter();
   if (montant <= 0)
     return (
       <Button variant="outline" disabled>
@@ -145,28 +154,6 @@ export function VerserBouton({ evenementId, montant, montantTexte, nb }: { evene
         {t("rienAVerser")}
       </Button>
     );
-  return (
-    <Confirmation
-      declencheur={
-        <Button>
-          <Landmark />
-          {t("verser")}
-        </Button>
-      }
-      titre={t("verserTitre", { montant: montantTexte })}
-      description={t("verserTexte", { montant: montantTexte, n: nb })}
-      libelleConfirmer={t("verser")}
-      onConfirmer={async () => {
-        const r = await verserAction({ evenementId });
-        if (!r.ok) {
-          toast.error(tErr(r.error, r.params));
-          router.refresh();
-          return false;
-        }
-        toast.success(t("verseOk", { numero: r.data.numero }));
-        router.refresh();
-      }}
-    />
-  );
+  return <VerserDialog evenementId={evenementId} montantTexte={montantTexte} nb={nb} nomSuggere={nomSuggere} />;
 }
 

@@ -10,6 +10,7 @@ const compta = creerComptaService(testDb);
 const billetterie = creerBilletterieService(testDb);
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const preuve = { nom: "Rabe", signature: PNG, remarque: null };
 
 /** Sauvegarde type du prototype, avec quelques défauts volontaires. */
 const sauvegarde = () => ({
@@ -135,7 +136,7 @@ describe("import", () => {
     expect(st).toMatchObject({ total: 7, attribues: 4, payes: 3, consommes: 2, recu: 30000, nonVerse: 0, resteAEncaisser: 5000 });
     const v = await testDb.versement.findFirstOrThrow();
     expect([v.importe, v.operationId, v.montant, v.nbBillets]).toEqual([true, null, 30000, 3]);
-    await expect(billetterie.verser(ev.id, admin)).rejects.toMatchObject({ code: "rienAVerser" });
+    await expect(billetterie.verser(ev.id, admin, preuve)).rejects.toMatchObject({ code: "rienAVerser" });
 
     expect(await testDb.journalAudit.count({ where: { action: "admin.import" } })).toBe(1);
   });
@@ -152,7 +153,7 @@ describe("import", () => {
     await svc.executer({ events: sauvegarde().events }, { dejaVerses: false }, admin);
     const ev = await testDb.evenement.findFirstOrThrow();
     expect((await billetterie.statistiques(ev.id)).nonVerse).toBe(30000);
-    expect(await billetterie.verser(ev.id, admin)).toMatchObject({ montant: 30000, nbBillets: 3 });
+    expect(await billetterie.verser(ev.id, admin, preuve)).toMatchObject({ montant: 30000, nbBillets: 3 });
   });
 
   it("le résumé d'un plan vide est à zéro", () => {

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui-kit/empty-state";
 import { FiltreSelect } from "@/components/ui-kit/filtre-select";
 import { PageHeader } from "@/components/ui-kit/page-header";
 import { PaginationLiens } from "@/components/ui-kit/pagination-liens";
+import { Panel } from "@/components/ui-kit/panel";
 import { SearchInput } from "@/components/ui-kit/search-input";
 import { db } from "@/lib/db";
 import { depuisDateDb } from "@/lib/dates";
@@ -18,6 +19,7 @@ import { billetterieService } from "..";
 import { FILTRES_STATUT, type FiltreStatut, type Statut } from "../schemas";
 import { estConsommeNonPaye } from "../service";
 import { AttribuerDialog } from "./attribuer-dialog";
+import { TableauParType } from "./tableau-par-type";
 import { ArchiverEvenement, VerserBouton } from "./evenement-outils";
 import { BilletsPersonneDialog } from "./billets-personne-dialog";
 import { ActionsBillet } from "./responsables";
@@ -109,9 +111,17 @@ export async function BilletsEvenement({
         actions={
           <>
             {peut(u.roles, "billet.verser") && st.nonVerse > 0 ? (
-              <VerserBouton evenementId={evenement.id} montant={st.nonVerse} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} />
+              <VerserBouton evenementId={evenement.id} montant={st.nonVerse} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} nomSuggere={u.nom} />
             ) : null}
-            {peut(u.roles, "billet.evenements.gerer") ? <ArchiverEvenement id={evenement.id} archive={!!evenement.archiveAt} /> : null}
+            {peut(u.roles, "billet.evenements.gerer") ? (
+              <ArchiverEvenement
+                id={evenement.id}
+                archive={!!evenement.archiveAt}
+                montantTexte={formatAriary(st.nonVerse)}
+                nb={st.nbNonVerses}
+                nomSuggere={u.nom}
+              />
+            ) : null}
             {peut(u.roles, "billet.attribuer") && !evenement.archiveAt ? (
               <AttribuerDialog
                 evenementId={evenement.id}
@@ -125,6 +135,32 @@ export async function BilletsEvenement({
           </>
         }
       />
+
+      {evenement.archiveAt ? (
+        <div className="grid gap-4 px-5 pb-4 sm:px-7">
+          <section className="bg-muted/60 grid grid-cols-2 gap-3 rounded-2xl px-5 py-4 sm:grid-cols-4">
+            <p>
+              <span className="text-muted-foreground block text-sm">{tEv("recu")}</span>
+              <span className="tabular text-lg font-semibold">{formatAriary(st.recu)}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground block text-sm">{tEv("resteAEncaisser")}</span>
+              <span className="tabular text-lg font-semibold">{formatAriary(st.resteAEncaisser)}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground block text-sm">{tEv("nonVerse")}</span>
+              <span className="tabular text-lg font-semibold">{formatAriary(st.nonVerse)}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground block text-sm">{tEv("consommes")}</span>
+              <span className="tabular text-lg font-semibold">{st.consommes} / {st.attribues}</span>
+            </p>
+          </section>
+          <Panel title={tEv("parType")}>
+            <TableauParType lignes={st.parType} />
+          </Panel>
+        </div>
+      ) : null}
 
       {st.consommesNonPayes > 0 ? (
         <div className="px-5 pb-3 sm:px-7">

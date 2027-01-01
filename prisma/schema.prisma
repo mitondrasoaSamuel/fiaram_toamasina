@@ -222,6 +222,10 @@ model Evenement {
   libelle    String       @db.VarChar(160)
   date       DateTime     @db.Date
   archiveAt  DateTime?
+  /// Dernière clôture : nom, remarque facultative et signature de la personne qui a clôturé.
+  clotureNom       String?   @db.VarChar(160)
+  clotureRemarque  String?   @db.VarChar(500)
+  clotureSignature Bytes?    @db.MediumBlob
   creeAt     DateTime     @default(now())
   creeParId  String
 

@@ -8,7 +8,8 @@ import { formaterTelephone } from "@/modules/auth/identifiant";
 import { peut } from "@/modules/auth/permissions";
 import type { UtilisateurSession } from "@/modules/auth/service";
 import { billetterieService } from "..";
-import { ActionsBillet, ConfierBilletsDialog, ReprendreTranche } from "./responsables";
+import { NonPayesListe } from "./non-payes-liste";
+import { ConfierBilletsDialog, ReprendreTranche } from "./responsables";
 
 type Evenement = NonNullable<Awaited<ReturnType<typeof billetterieService.obtenirEvenement>>>;
 
@@ -55,29 +56,20 @@ export async function SuiviResponsables({ u, evenement }: { u: UtilisateurSessio
                 </p>
               </div>
             </div>
-            <ul className="bg-card divide-background mt-3 divide-y rounded-xl">
-              {nonPayes.map((b) => (
-                <li key={b.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <span className="tabular w-10 shrink-0 font-semibold">{b.numero}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {t("aReclamer")} {b.personne?.nom ?? b.responsable?.nom}
-                    </span>
-                    <span className="text-muted-foreground block truncate text-xs">
-                      {[
-                        nomType(b.type),
-                        b.personne && b.responsable ? `${t("responsable")} : ${b.responsable.nom}` : null,
-                        b.consommeAt ? t("consommeLe", { date: moment(b.consommeAt) }) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  <span className="tabular text-destructive shrink-0 text-sm font-semibold">{formatAriary(b.type.prix)}</span>
-                  <ActionsBillet evenementId={evenement.id} billet={action(b)} droits={droits} />
-                </li>
-              ))}
-            </ul>
+            <NonPayesListe
+              evenementId={evenement.id}
+              droits={droits}
+              billets={nonPayes.map((b) => ({
+                ...action(b),
+                detail: [
+                  nomType(b.type),
+                  b.personne && b.responsable ? `${t("responsable")} : ${b.responsable.nom}` : null,
+                  b.consommeAt ? t("consommeLe", { date: moment(b.consommeAt) }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              }))}
+            />
           </section>
         ) : (
           <p className="bg-success-soft text-success rounded-2xl px-4 py-3 text-sm font-medium sm:px-5">{t("aucunNonPaye")}</p>

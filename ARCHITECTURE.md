@@ -11,6 +11,11 @@ L'organisation du code et les règles transverses sont décrites dans la section
 - Exposition : Caddy sur l'hôte (`/etc/caddy/Caddyfile`) publie `fiaram.toamasina.softika.mg` vers `127.0.0.1:3210`.
 - Derrière le proxy, `req.url` porte l'adresse interne du conteneur : les redirections des routes API sont relatives et `import/origine.ts` contrôle l'origine avec `X-Forwarded-Host` / `Host`.
 - Build : le `Dockerfile` fournit une `DATABASE_URL` factice pendant `next build` ; `.dockerignore` exclut `deploy/` et les fichiers `.env*`.
-- Clôture d'un événement : refusée tant que des billets payés ne sont pas versés en caisse. Le bouton « Verser en caisse » est aussi sur la liste des billets.
-- Ticket imprimé : le nombre de billets, pas leurs numéros. La liste des billets consommés d'une personne n'est repliée qu'au-delà de 5.
+- Tableau de bord billetterie : totaux de tous les événements en cours. Le détail d'un événement s'ouvre depuis Événements.
+- Clôture d'un événement : l'argent payé non versé part en caisse ; nom et signature obligatoires, remarque facultative. Le bouton « Verser en caisse » demande le même nom, la même signature et une remarque facultative.
+- Carte des numéros : un billet déjà confié, réservé, payé ou consommé est marqué pris et ne peut plus être choisi.
+- Billets d'un événement clôturé : les statistiques (reçu, reste, non versé, détail par type) s'affichent au-dessus de la liste.
+- Export du registre : la période proposée par défaut est « Entre deux dates ».
+- Ticket imprimé : le nombre de billets, pas leurs numéros, en caractères plus petits. La liste des billets consommés d'une personne n'est repliée qu'au-delà de 5.
+- Billets consommés non payés : recherche, sélection multiple et encaissement de la sélection.
 - Registre exporté : une ligne « Vola sisa teo aloha » apparaît quand la période commence après des opérations antérieures.

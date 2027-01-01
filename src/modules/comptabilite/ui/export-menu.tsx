@@ -20,7 +20,7 @@ type Choix = "affichee" | "dates" | "annee" | "tout";
 export function ExportMenu({ params, aujourdhui, premiereAnnee }: { params: Record<string, string>; aujourdhui: string; premiereAnnee: number }) {
   const t = useTranslations("caisse");
   const [ouvert, setOuvert] = useState(false);
-  const [choix, setChoix] = useState<Choix>("affichee");
+  const [choix, setChoix] = useState<Choix>("dates");
   const [du, setDu] = useState(`${aujourdhui.slice(0, 4)}-01-01`);
   const [au, setAu] = useState(aujourdhui);
   const anCourant = Number(aujourdhui.slice(0, 4));

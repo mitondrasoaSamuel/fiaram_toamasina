@@ -65,8 +65,13 @@ export async function ajouterTypeAction(entree: unknown) {
 
 export async function archiverEvenementAction(entree: unknown) {
   const r = await actionProtegee("billet.evenements.gerer", archiverEvenementSchema, entree, async (d, u) => {
-    await svc.archiverEvenement(d.id, d.archive, u.id);
-    return null;
+    const versement = await svc.archiverEvenement(
+      d.id,
+      d.archive,
+      u.id,
+      d.archive ? { nom: d.nom!, signature: d.signature!, remarque: d.remarque } : undefined,
+    );
+    return versement;
   });
   if (r.ok) rafraichir();
   return r;
@@ -125,7 +130,9 @@ export async function retirerResponsableAction(entree: unknown) {
 }
 
 export async function verserAction(entree: unknown) {
-  const r = await actionProtegee("billet.verser", versementSchema, entree, (d, u) => svc.verser(d.evenementId, u.id));
+  const r = await actionProtegee("billet.verser", versementSchema, entree, (d, u) =>
+    svc.verser(d.evenementId, u.id, { nom: d.nom, signature: d.signature, remarque: d.remarque }),
+  );
   if (r.ok) rafraichir();
   return r;
 }

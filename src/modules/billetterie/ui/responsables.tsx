@@ -26,7 +26,7 @@ import { PersonneCombobox, type PersonneChoisie } from "@/modules/personnes/ui/p
 import { assignerResponsableAction, consommerAction, payerAction, retirerResponsableAction } from "../actions";
 import { useImpression } from "./use-impression";
 
-export type SegmentCarte = { de: number; a: number; responsableId: string | null; nom: string | null };
+export type SegmentCarte = { de: number; a: number; responsableId: string | null; nom: string | null; pris: boolean };
 
 /** Au-delà, la grille serait illisible : on garde la liste des tranches. */
 const GRILLE_MAX = 600;
@@ -58,8 +58,8 @@ export function ConfierBilletsDialog({
 
   const max = carte.at(-1)?.a ?? 0;
   const proprietaire = (n: number) => carte.find((sg) => n >= sg.de && n <= sg.a) ?? null;
-  const libres = carte.filter((sg) => !sg.responsableId);
-  const confies = carte.filter((sg) => sg.responsableId);
+  const libres = carte.filter((sg) => !sg.pris);
+  const confies = carte.filter((sg) => sg.pris);
   const plage = (x: SegmentCarte) => (x.de === x.a ? String(x.de) : `${x.de}–${x.a}`);
   const nDe = Number(de);
   const nA = Number(a || de);
@@ -71,12 +71,13 @@ export function ConfierBilletsDialog({
   if (selection) {
     for (let n = selection.de; n <= selection.a; n++) {
       const p = proprietaire(n);
-      if (p?.responsableId && p.responsableId !== personne?.id) conflits.push(n);
-      else if (!p?.responsableId) aConfier++;
+      if (p?.pris && p.responsableId !== personne?.id) conflits.push(n);
+      else if (!p?.pris) aConfier++;
     }
   }
 
   const toucher = (n: number) => {
+    if (proprietaire(n)?.pris) return;
     if (!de || a) {
       setDe(String(n));
       setA("");
@@ -145,7 +146,7 @@ export function ConfierBilletsDialog({
               <h3 className="text-[13px] font-medium">{t("carteTitre")}</h3>
               <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-xs">
                 <span className="inline-flex items-center gap-1.5"><span className="bg-card size-3 rounded-sm ring-1 ring-border" />{t("carteLibres")}</span>
-                <span className="inline-flex items-center gap-1.5"><span className="bg-warning-soft size-3 rounded-sm" />{t("carteConfies")}</span>
+                <span className="inline-flex items-center gap-1.5"><span className="bg-warning-soft size-3 rounded-sm" />{t("cartePris")}</span>
                 <span className="inline-flex items-center gap-1.5"><span className="bg-brand size-3 rounded-sm" />{t("carteSelection")}</span>
               </div>
             </div>
@@ -159,11 +160,11 @@ export function ConfierBilletsDialog({
               </li>
               {confies.length ? (
                 <li>
-                  <span className="text-muted-foreground">{t("carteConfies")} : </span>
+                  <span className="text-muted-foreground">{t("cartePris")} : </span>
                   {confies.map((x, i) => (
                     <span key={x.de} className="tabular">
                       {i > 0 ? " · " : ""}
-                      <span className="font-medium">{x.nom}</span> {plage(x)}
+                      <span className="font-medium">{x.nom ?? t("cartePris")}</span> {plage(x)}
                     </span>
                   ))}
                 </li>
@@ -175,15 +176,16 @@ export function ConfierBilletsDialog({
                 <div className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1 overflow-y-auto pr-1">
                   {Array.from({ length: max }, (_, i) => i + 1).map((n) => {
                     const p = proprietaire(n);
-                    const pris = !!p?.responsableId;
+                    const pris = !!p?.pris;
                     const choisi = dansSelection(n);
                     return (
                       <button
                         key={n}
                         type="button"
+                        disabled={pris}
                         onClick={() => toucher(n)}
-                        title={pris ? `${n} · ${p!.nom}` : String(n)}
-                        aria-label={pris ? `${n} · ${p!.nom}` : String(n)}
+                        title={pris ? `${n} · ${p?.nom ?? t("cartePris")}` : String(n)}
+                        aria-label={pris ? `${n} · ${p?.nom ?? t("cartePris")}` : String(n)}
                         aria-pressed={choisi}
                         className={cn(
                           "tabular h-8 rounded-md text-xs font-medium transition-colors",
@@ -192,7 +194,7 @@ export function ConfierBilletsDialog({
                               ? "bg-destructive text-white"
                               : "bg-brand text-primary-foreground"
                             : pris
-                              ? "bg-warning-soft text-warning hover:brightness-95"
+                              ? "bg-warning-soft text-warning cursor-not-allowed disabled:opacity-100"
                               : "bg-card hover:bg-brand-soft ring-border ring-1",
                         )}
                       >

@@ -3,8 +3,9 @@ import { audit } from "@/lib/audit";
 import { aujourdhui, depuisDateDb, versDateDb } from "@/lib/dates";
 import type { Db } from "@/lib/db-factory";
 import { DomainError } from "@/lib/errors";
-import { formatAriary } from "@/lib/money";
+import { decoderImage } from "@/lib/images";
 import { verrouiller } from "@/lib/locks";
+import { SIGNATURE_TAILLE_MAX } from "@/modules/comptabilite/schemas";
 import { bornesPage, construirePage } from "@/lib/pagination";
 import {
   BILLETS_MAX_EVENEMENT,
@@ -69,16 +70,78 @@ async function evenementOuvert(tx: Db, evenementId: string) {
   return e;
 }
 
-/** La clôture attend que tout l'argent déjà encaissé soit versé en caisse. */
-async function exigerVersementAvantCloture(tx: Db, evenementId: string) {
-  const nonVerses = await tx.billet.aggregate({
+export type Cloture = { nom: string; signature: string; remarque: string | null };
+
+type PreuveCloture = { nom: string; image: Uint8Array<ArrayBuffer>; remarque: string | null };
+
+function octetsPng(source: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copie = new Uint8Array(source.byteLength);
+  copie.set(source);
+  return copie;
+}
+
+function lireCloture(cloture?: Cloture): PreuveCloture {
+  const nom = cloture?.nom.trim() ?? "";
+  if (nom.length < 2 || !cloture?.signature) throw new DomainError("clotureSignatureRequise");
+  const image = decoderImage(cloture.signature, ["image/png"], SIGNATURE_TAILLE_MAX);
+  return { nom, image: octetsPng(image.octets), remarque: cloture.remarque?.trim() || null };
+}
+
+/** Texte du versement, avec la preuve de clôture quand elle existe. */
+function preuveVersement(nb: number, libelle: string, date: Date, preuve?: PreuveCloture, mention?: string) {
+  const jour = depuisDateDb(date).split("-").reverse().join("/");
+  const base = `${nb} billet(s) — ${libelle} (${jour})`;
+  if (!preuve) return base.slice(0, 500);
+  const qui = mention ? `${mention} : ${preuve.nom}` : preuve.nom;
+  return [base, qui, preuve.remarque].filter(Boolean).join(" — ").slice(0, 500);
+}
+
+/**
+ * Verse en caisse les paiements pas encore versés. Les verrous billetterie
+ * puis caisse doivent déjà être pris. Renvoie null s'il n'y a rien à verser.
+ */
+async function verserDans(tx: Db, evenementId: string, utilisateurId: string, preuve?: PreuveCloture, mention?: string) {
+  const e = await evenementOuvert(tx, evenementId);
+  const billets = await tx.billet.findMany({
     where: { evenementId, payeAt: { not: null }, versementId: null },
-    _count: { _all: true },
-    _sum: { montantPaye: true },
+    select: { id: true, montantPaye: true },
   });
-  if (nonVerses._count._all > 0) {
-    throw new DomainError("versementRequis", { n: nonVerses._count._all, montant: formatAriary(nonVerses._sum.montantPaye ?? 0) });
-  }
+  const montant = billets.reduce((s, b) => s + (b.montantPaye ?? 0), 0);
+  if (billets.length === 0 || montant <= 0) return null;
+
+  const libelle = `Billetterie : ${e.libelle}`.slice(0, 160);
+  const motif = (await tx.motif.findUnique({ where: { libelle } })) ?? (await tx.motif.create({ data: { libelle } }));
+  if (!motif.actif) await tx.motif.update({ where: { id: motif.id }, data: { actif: true } });
+
+  const operation = await tx.operation.create({
+    data: {
+      date: versDateDb(aujourdhui()),
+      type: "E",
+      montant,
+      motifId: motif.id,
+      fanamarinana: preuveVersement(billets.length, e.libelle, e.date, preuve, mention),
+      origine: "VERSEMENT_BILLETTERIE",
+      creeParId: utilisateurId,
+      ...(preuve ? { signature: { create: { nomSignataire: preuve.nom, image: preuve.image } } } : {}),
+    },
+    select: { id: true, numero: true },
+  });
+  const versement = await tx.versement.create({
+    data: { evenementId, operationId: operation.id, montant, nbBillets: billets.length, creeParId: utilisateurId },
+  });
+  const r = await tx.billet.updateMany({
+    where: { id: { in: billets.map((b) => b.id) }, versementId: null },
+    data: { versementId: versement.id },
+  });
+  if (r.count !== billets.length) throw new DomainError("conflit");
+  await audit(tx, {
+    utilisateurId,
+    action: "billet.verser",
+    entite: "Versement",
+    entiteId: versement.id,
+    apres: { evenementId, operationNumero: operation.numero, montant, nbBillets: billets.length },
+  });
+  return { numero: operation.numero, montant, nbBillets: billets.length };
 }
 
 /** Recharge les billets demandés et vérifie qu'ils appartiennent tous à l'événement. */
@@ -158,7 +221,7 @@ async function creerBillets(tx: Db, modele: Lot, quantite: number, responsableId
 }
 
 export function creerBilletterieService(db: PrismaClient) {
-  return {
+  const service = {
     // ——— Événements ———
 
     async listerEvenements({ archives = false, q }: { archives?: boolean; q?: string } = {}) {
@@ -193,7 +256,23 @@ export function creerBilletterieService(db: PrismaClient) {
       db.evenement.findMany({ where: { archiveAt: null }, orderBy: [{ date: "desc" }, { creeAt: "desc" }], select: { id: true, libelle: true, date: true } }),
 
     obtenirEvenement: (id: string) =>
-      db.evenement.findUnique({ where: { id }, include: { types: { orderBy: { numeroDebut: "asc" } } } }),
+      db.evenement.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          libelle: true,
+          date: true,
+          archiveAt: true,
+          creeAt: true,
+          creeParId: true,
+          clotureNom: true,
+          clotureRemarque: true,
+          types: { orderBy: { numeroDebut: "asc" } },
+        },
+      }),
+
+    signatureCloture: (id: string) =>
+      db.evenement.findUnique({ where: { id }, select: { clotureSignature: true, clotureNom: true } }),
 
     async creerEvenement(d: NouvelEvenement, utilisateurId: string) {
       return db.$transaction(
@@ -257,12 +336,33 @@ export function creerBilletterieService(db: PrismaClient) {
       );
     },
 
-    async archiverEvenement(id: string, archive: boolean, utilisateurId: string) {
-      await db.$transaction(async (tx) => {
-        if (archive) await exigerVersementAvantCloture(tx, id);
-        const r = await tx.evenement.updateMany({ where: { id }, data: { archiveAt: archive ? new Date() : null } });
-        if (r.count !== 1) throw new DomainError("introuvable");
-        await audit(tx, { utilisateurId, action: archive ? "billet.evenement.archiver" : "billet.evenement.restaurer", entite: "Evenement", entiteId: id });
+    /**
+     * Clôture : l'argent déjà payé et pas encore versé part en caisse, avec
+     * le nom et la signature de la personne qui clôture. La réouverture
+     * ne touche pas à la caisse.
+     */
+    async archiverEvenement(id: string, archive: boolean, utilisateurId: string, cloture?: Cloture) {
+      const preuve = archive ? lireCloture(cloture) : null;
+      return db.$transaction(async (tx) => {
+        await verrouiller(tx, "billetterie");
+        if (archive) await verrouiller(tx, "caisse");
+        const e = await tx.evenement.findUnique({ where: { id }, select: { id: true, archiveAt: true } });
+        if (!e) throw new DomainError("introuvable");
+        const versement = archive && preuve ? await verserDans(tx, id, utilisateurId, preuve, "Clôture") : null;
+        await tx.evenement.update({
+          where: { id },
+          data: archive
+            ? { archiveAt: new Date(), clotureNom: preuve!.nom, clotureRemarque: preuve!.remarque, clotureSignature: preuve!.image }
+            : { archiveAt: null },
+        });
+        await audit(tx, {
+          utilisateurId,
+          action: archive ? "billet.evenement.archiver" : "billet.evenement.restaurer",
+          entite: "Evenement",
+          entiteId: id,
+          apres: archive ? { nom: preuve!.nom, remarque: preuve!.remarque, verse: versement?.montant ?? 0 } : undefined,
+        });
+        return versement;
       });
     },
 
@@ -316,6 +416,35 @@ export function creerBilletterieService(db: PrismaClient) {
         nonVerse: nonVerses._sum.montantPaye ?? 0,
         nbNonVerses: nonVerses._count._all,
         parType: lignes,
+      };
+    },
+
+    /** Totaux de tous les événements en cours, et argent encore hors caisse. */
+    async tableauDeBord() {
+      const evenements = await service.listerEvenements();
+      const lignes = await Promise.all(
+        evenements.map(async (e) => {
+          const st = await service.statistiques(e.id);
+          return { ...e, recu: st.recu, resteAEncaisser: st.resteAEncaisser, nonVerse: st.nonVerse, total: st.total, attribues: st.attribues, payes: st.payes, consommes: st.consommes, restants: st.restants };
+        }),
+      );
+      const somme = (k: "recu" | "resteAEncaisser" | "nonVerse" | "total" | "attribues" | "payes" | "consommes" | "restants") =>
+        lignes.reduce((s, l) => s + l[k], 0);
+      const clos = await db.billet.aggregate({
+        where: { payeAt: { not: null }, versementId: null, evenement: { archiveAt: { not: null } } },
+        _sum: { montantPaye: true },
+      });
+      return {
+        evenements: lignes,
+        recu: somme("recu"),
+        resteAEncaisser: somme("resteAEncaisser"),
+        nonVerse: somme("nonVerse"),
+        nonVerseClos: clos._sum.montantPaye ?? 0,
+        total: somme("total"),
+        attribues: somme("attribues"),
+        payes: somme("payes"),
+        consommes: somme("consommes"),
+        restants: somme("restants"),
       };
     },
 
@@ -485,7 +614,17 @@ export function creerBilletterieService(db: PrismaClient) {
         if (autres.length) {
           throw new DomainError("dejaResponsable", { numeros: autres.map((b) => b.numero).join(", "), nom: autres[0]!.responsable!.nom });
         }
-        const r = await tx.billet.updateMany({ where: { ...dansTranche, responsableId: null }, data: { responsableId: d.personneId } });
+        const pris = await tx.billet.findMany({
+          where: { ...dansTranche, statut: { not: "DISPONIBLE" }, responsableId: null },
+          select: { numero: true },
+          orderBy: { numero: "asc" },
+          take: 5,
+        });
+        if (pris.length) throw new DomainError("billetDejaPris", { numeros: pris.map((b) => b.numero).join(", ") });
+        const r = await tx.billet.updateMany({
+          where: { ...dansTranche, responsableId: null, statut: "DISPONIBLE" },
+          data: { responsableId: d.personneId },
+        });
         await audit(tx, {
           utilisateurId,
           action: "billet.responsable.assigner",
@@ -548,18 +687,19 @@ export function creerBilletterieService(db: PrismaClient) {
         .sort((a, b) => (a.tranches[0]?.de ?? 0) - (b.tranches[0]?.de ?? 0));
     },
 
-    /** Carte des numéros : tranches continues, libres ou confiées à un responsable. */
+    /** Carte des numéros : libres, ou déjà pris (confiés, réservés, payés ou consommés). */
     async carteNumeros(evenementId: string) {
       const billets = await db.billet.findMany({
         where: { evenementId },
-        select: { numero: true, responsableId: true, responsable: { select: { nom: true } } },
+        select: { numero: true, statut: true, responsableId: true, responsable: { select: { nom: true } } },
         orderBy: { numero: "asc" },
       });
-      const segments: { de: number; a: number; responsableId: string | null; nom: string | null }[] = [];
+      const segments: { de: number; a: number; responsableId: string | null; nom: string | null; pris: boolean }[] = [];
       for (const b of billets) {
+        const pris = b.statut !== "DISPONIBLE" || !!b.responsableId;
         const d = segments.at(-1);
-        if (d && d.responsableId === b.responsableId && b.numero === d.a + 1) d.a = b.numero;
-        else segments.push({ de: b.numero, a: b.numero, responsableId: b.responsableId, nom: b.responsable?.nom ?? null });
+        if (d && d.responsableId === b.responsableId && d.pris === pris && b.numero === d.a + 1) d.a = b.numero;
+        else segments.push({ de: b.numero, a: b.numero, responsableId: b.responsableId, nom: b.responsable?.nom ?? null, pris });
       }
       return segments;
     },
@@ -679,54 +819,17 @@ export function creerBilletterieService(db: PrismaClient) {
 
     /**
      * « Verser en caisse » : un encaissement regroupant les paiements pas
-     * encore versés. Chaque billet n'est versé qu'une fois.
+     * encore versés. Nom et signature obligatoires. Chaque billet n'est versé qu'une fois.
      */
-    async verser(evenementId: string, utilisateurId: string) {
+    async verser(evenementId: string, utilisateurId: string, preuveSaisie?: Cloture) {
+      const preuve = lireCloture(preuveSaisie);
       return db.$transaction(async (tx) => {
         // Toujours dans cet ordre : billetterie puis caisse.
         await verrouiller(tx, "billetterie");
         await verrouiller(tx, "caisse");
-        const e = await evenementOuvert(tx, evenementId);
-        const billets = await tx.billet.findMany({
-          // Seuls les billets réellement payés : un billet consommé non payé n'a rien rapporté.
-          where: { evenementId, payeAt: { not: null }, versementId: null },
-          select: { id: true, montantPaye: true },
-        });
-        const montant = billets.reduce((s, b) => s + (b.montantPaye ?? 0), 0);
-        if (billets.length === 0 || montant <= 0) throw new DomainError("rienAVerser");
-
-        const libelle = `Billetterie : ${e.libelle}`.slice(0, 160);
-        const motif = (await tx.motif.findUnique({ where: { libelle } })) ?? (await tx.motif.create({ data: { libelle } }));
-        if (!motif.actif) await tx.motif.update({ where: { id: motif.id }, data: { actif: true } });
-
-        const operation = await tx.operation.create({
-          data: {
-            date: versDateDb(aujourdhui()),
-            type: "E",
-            montant,
-            motifId: motif.id,
-            fanamarinana: `${billets.length} billet(s) — ${e.libelle} (${depuisDateDb(e.date).split("-").reverse().join("/")})`.slice(0, 500),
-            origine: "VERSEMENT_BILLETTERIE",
-            creeParId: utilisateurId,
-          },
-          select: { id: true, numero: true },
-        });
-        const versement = await tx.versement.create({
-          data: { evenementId, operationId: operation.id, montant, nbBillets: billets.length, creeParId: utilisateurId },
-        });
-        const r = await tx.billet.updateMany({
-          where: { id: { in: billets.map((b) => b.id) }, versementId: null },
-          data: { versementId: versement.id },
-        });
-        if (r.count !== billets.length) throw new DomainError("conflit");
-        await audit(tx, {
-          utilisateurId,
-          action: "billet.verser",
-          entite: "Versement",
-          entiteId: versement.id,
-          apres: { evenementId, operationNumero: operation.numero, montant, nbBillets: billets.length },
-        });
-        return { numero: operation.numero, montant, nbBillets: billets.length };
+        const v = await verserDans(tx, evenementId, utilisateurId, preuve);
+        if (!v) throw new DomainError("rienAVerser");
+        return v;
       });
     },
 
@@ -737,6 +840,7 @@ export function creerBilletterieService(db: PrismaClient) {
         include: { operation: { select: { numero: true, date: true } } },
       }),
   };
+  return service;
 }
 
 export type BilletterieService = ReturnType<typeof creerBilletterieService>;

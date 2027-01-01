@@ -68,16 +68,16 @@ export function htmlTickets({ tickets, marque }: ImpressionTickets, l: LibellesT
 body { font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #000; overflow-wrap: anywhere; }
 .ticket { width: 100%; max-width: 80mm; margin: 0 auto; padding: 5mm 5mm 7mm; text-align: center; break-after: page; page-break-after: always; }
 .ticket:last-child { break-after: auto; page-break-after: auto; }
-.eglise { font-size: 12pt; font-weight: 700; }
-.evenement { font-size: 13pt; font-weight: 700; margin-top: 1mm; }
-.petit { font-size: 9pt; margin-top: 0.8mm; }
-.numero { font-size: 22pt; font-weight: 800; margin: 3mm 0 1mm; }
-.numero.plusieurs { font-size: 20pt; }
-.type { font-size: 11pt; }
-.total { font-size: 12pt; font-weight: 700; margin-top: 1mm; }
-.personne { font-size: 12pt; font-weight: 600; margin-top: 2mm; }
-.non-paye { border: 2px dashed #000; font-size: 11pt; font-weight: 800; padding: 1mm; margin-top: 2mm; }
-.duplicata { border: 2px solid #000; font-size: 14pt; font-weight: 800; letter-spacing: 2px; padding: 1mm; margin-bottom: 3mm; }
+.eglise { font-size: 10pt; font-weight: 700; }
+.evenement { font-size: 11pt; font-weight: 700; margin-top: 1mm; }
+.petit { font-size: 8pt; margin-top: 0.6mm; }
+.numero { font-size: 13pt; font-weight: 800; margin: 2mm 0 0.8mm; }
+.numero.plusieurs { font-size: 13pt; }
+.type { font-size: 9.5pt; }
+.total { font-size: 10.5pt; font-weight: 700; margin-top: 0.8mm; }
+.personne { font-size: 10.5pt; font-weight: 600; margin-top: 1.5mm; }
+.non-paye { border: 1.5px dashed #000; font-size: 9pt; font-weight: 800; padding: 1mm; margin-top: 1.5mm; }
+.duplicata { border: 1.5px solid #000; font-size: 11pt; font-weight: 800; letter-spacing: 1px; padding: 1mm; margin-bottom: 2mm; }
 footer { border-top: 1px dashed #000; margin-top: 3mm; padding-top: 2mm; font-size: 9pt; }
 </style></head><body>${corps}</body></html>`;
 }

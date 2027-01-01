@@ -62,9 +62,21 @@ export default async function EvenementPage({ params }: PageProps<"/billetterie/
             {e.archiveAt ? <Badge variant="secondary">{t("archive")}</Badge> : null}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm first-letter:uppercase">{dateLongue}</p>
+          {e.archiveAt && e.clotureNom ? (
+            <p className="text-muted-foreground mt-2 text-sm">
+              {t("cloturePar", { nom: e.clotureNom })}
+              {e.clotureRemarque ? ` — ${e.clotureRemarque}` : ""}
+            </p>
+          ) : null}
+          {e.archiveAt && e.clotureNom ? (
+            // eslint-disable-next-line @next/next/no-img-element -- signature servie par une route privée
+            <img src={`/api/fichiers/clotures/${e.id}`} alt={t("clotureSignature")} className="mt-2 h-12 w-36 rounded-md border bg-white object-contain" />
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {gerer ? <ArchiverEvenement id={e.id} archive={!!e.archiveAt} /> : null}
+          {gerer ? (
+            <ArchiverEvenement id={e.id} archive={!!e.archiveAt} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} nomSuggere={u.nom} />
+          ) : null}
           {gerer ? <EvenementFormDialog evenement={{ id: e.id, libelle: e.libelle, date }} /> : null}
           {gerer && !e.archiveAt ? <AjouterTypeDialog evenementId={e.id} prochainNumero={prochain} /> : null}
           <Button asChild>
@@ -114,7 +126,7 @@ export default async function EvenementPage({ params }: PageProps<"/billetterie/
           title={t("versements")}
           actions={
             peut(u.roles, "billet.verser") ? (
-              <VerserBouton evenementId={e.id} montant={st.nonVerse} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} />
+              <VerserBouton evenementId={e.id} montant={st.nonVerse} montantTexte={formatAriary(st.nonVerse)} nb={st.nbNonVerses} nomSuggere={u.nom} />
             ) : null
           }
         >
