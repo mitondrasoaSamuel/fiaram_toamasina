@@ -2,6 +2,7 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { IMPORT_TAILLE_MAX } from "@/modules/administration/import/analyse";
 import { importService } from "@/modules/administration/import";
+import { memeOrigine } from "@/modules/administration/import/origine";
 import { peut } from "@/modules/auth/permissions";
 import { metaRequete, utilisateurCourant } from "@/modules/auth/session";
 
@@ -17,8 +18,7 @@ export async function POST(req: Request) {
   const u = await utilisateurCourant();
   if (!u || !peut(u.roles, "admin.import")) return json({ erreur: "forbidden" }, 403);
   // Même origine uniquement (le cookie de session est déjà SameSite).
-  const origine = req.headers.get("origin");
-  if (origine && origine !== new URL(req.url).origin) return json({ erreur: "forbidden" }, 403);
+  if (!memeOrigine(req)) return json({ erreur: "forbidden" }, 403);
 
   const longueur = Number(req.headers.get("content-length") ?? 0);
   if (longueur > IMPORT_TAILLE_MAX) return json({ erreur: "fichierTropGros" }, 413);

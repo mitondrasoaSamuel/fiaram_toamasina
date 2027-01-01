@@ -84,12 +84,12 @@ docker compose exec -e ADMIN_EMAIL=admin@mon-eglise.mg -e ADMIN_PASSWORD='<mot d
 
 Le serveur a déjà Caddy (sur l'hôte) et un MySQL en Docker (`/opt/databases`). L'application rejoint le réseau Docker de ce MySQL et n'écoute que sur `127.0.0.1` ; Caddy la publie en HTTPS.
 
-1. Récupérer le code : `git clone https://github.com/mitondrasoaSamuel/fiaram_toamasina.git` (par exemple dans `/opt/apps`).
-2. Créer la base et son utilisateur dans le MySQL existant : modifier le mot de passe dans `deploy/creer-base.sql`, puis `docker exec -i <conteneur-mysql> mysql -uroot -p < deploy/creer-base.sql`.
+1. Récupérer le code : `git clone https://github.com/mitondrasoaSamuel/fiaram_toamasina.git` (installé dans `/opt/fiaram-toamasina`).
+2. Créer la base et son utilisateur dans le MySQL existant : modifier le mot de passe dans `deploy/creer-base.sql`, puis `sudo docker exec -i databases-mysql-1 mysql -uroot -p < deploy/creer-base.sql`. Ce script active aussi `log_bin_trust_function_creators`, nécessaire à la création des déclencheurs.
 3. `cp deploy/.env.vps.example deploy/.env.vps` et remplir : réseau Docker et nom du conteneur MySQL (`docker network ls`, `docker ps`), mot de passe, port, adresse publique.
 4. `bash deploy/deployer.sh` : construit l'image, applique les migrations et démarre l'application et les sauvegardes quotidiennes.
 5. Premier administrateur (une seule fois) :
-   `docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps exec -e ADMIN_TELEPHONE=<téléphone> -e ADMIN_PASSWORD=<mot de passe> app node scripts/creer-admin.mjs`
+   `sudo docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps exec -e ADMIN_TELEPHONE=<téléphone> -e ADMIN_PASSWORD=<mot de passe> app node scripts/creer-admin.mjs`
 6. Ajouter le bloc de `deploy/Caddyfile.exemple` à `/etc/caddy/Caddyfile` (avec le vrai nom de domaine), puis `sudo systemctl reload caddy`.
 
 Mises à jour : `bash deploy/deployer.sh`.

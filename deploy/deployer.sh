@@ -6,6 +6,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 test -f deploy/.env.vps || { echo "deploy/.env.vps manquant (copier deploy/.env.vps.example)"; exit 1; }
 git pull --ff-only
-docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps up -d --build
-docker image prune -f >/dev/null
-docker compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps ps
+
+# Sur le VPS, Docker n'est accessible qu'avec sudo.
+DOCKER=(docker)
+docker info >/dev/null 2>&1 || DOCKER=(sudo docker)
+COMPOSE=("${DOCKER[@]}" compose -f deploy/docker-compose.vps.yml --env-file deploy/.env.vps)
+
+"${COMPOSE[@]}" up -d --build
+"${DOCKER[@]}" image prune -f >/dev/null
+"${COMPOSE[@]}" ps

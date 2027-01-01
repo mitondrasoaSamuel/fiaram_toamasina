@@ -2,5 +2,5 @@
 # Caddy obtient et renouvelle seul le certificat HTTPS (le nom de domaine doit pointer vers 77.216.245.13).
 fiaram.toamasina.softika.mg {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:3010
+	reverse_proxy 127.0.0.1:3210
 }
