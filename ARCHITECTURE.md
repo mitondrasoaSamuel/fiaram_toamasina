@@ -21,3 +21,6 @@ L'organisation du code et les règles transverses sont décrites dans la section
 - Registre exporté : une ligne « Vola sisa teo aloha » apparaît quand la période commence après des opérations antérieures.
 - Temps réel : `scripts/demarrer.mjs` lance Next sur le port interne et la passerelle sur le port public. La passerelle accepte `/temps-reel` seulement si `/api/temps-reel/session` valide le cookie, et `/temps-reel/publier` seulement depuis la boucle locale. Après une écriture, les écrans ouverts se mettent à jour sans recharger la page. Caddy transmet déjà les WebSocket avec `reverse_proxy`.
 - Navigation : le menu précharge les pages et affiche tout de suite un squelette léger pendant le chargement.
+- Personne : un seul sampana. Après la création, retour à la liste.
+- Sauvegardes : la liste de l'écran Import est paginée.
+- Registre PDF : l'antony et la fanamarinana passent à la ligne au lieu d'être coupés.

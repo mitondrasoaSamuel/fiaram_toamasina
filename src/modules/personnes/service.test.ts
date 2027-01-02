@@ -30,13 +30,14 @@ describe("validation", () => {
     const r = personneSchema.safeParse({ nom: "Rabe", telephone: "12", olomBoahosotra: false, sampanaIds: [] });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toBe("telephoneInvalide");
+    expect(personneSchema.safeParse({ nom: "Rabe", olomBoahosotra: false, sampanaIds: [1, 2] }).success).toBe(false);
   });
 });
 
 describe("création et modification", () => {
   it("crée une personne avec sampana et photo, journalisée sans la photo", async () => {
-    const p = await svc.creer(saisie({ sampanaIds: [1, 3], photo: PNG_1PX, olomBoahosotra: true }), auteur);
-    expect(p.sampana.map((s) => s.sampana.libelle).sort()).toEqual(["FDL", "Tanora"]);
+    const p = await svc.creer(saisie({ sampanaIds: [1], photo: PNG_1PX, olomBoahosotra: true }), auteur);
+    expect(p.sampana.map((s) => s.sampana.libelle)).toEqual(["Tanora"]);
     expect(p.photoMime).toBe("image/png");
     const j = await testDb.journalAudit.findFirstOrThrow({ where: { action: "personnes.creer" } });
     expect(j.utilisateurId).toBe(auteur);

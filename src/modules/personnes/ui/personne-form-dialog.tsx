@@ -68,7 +68,7 @@ export function PersonneFormDialog({
     andraikitra: personne?.andraikitra ?? "",
     olomBoahosotra: personne?.olomBoahosotra ?? false,
     autresInfos: personne?.autresInfos ?? "",
-    sampanaIds: personne?.sampanaIds ?? [],
+    sampanaIds: personne?.sampanaIds.slice(0, 1) ?? [],
   });
   const form = useForm<Valeurs, unknown, z.output<typeof personneSchema>>({
     resolver: zodResolver(personneSchema),
@@ -90,11 +90,8 @@ export function PersonneFormDialog({
       }
       toast.success(personne ? t("modifiee") : t("creee"));
       setOuvert(false);
-      if (!personne && r.data && typeof r.data === "object" && "id" in r.data) {
-        router.push(`/personnes/${(r.data as { id: string }).id}`);
-      } else {
-        router.refresh();
-      }
+      if (!personne) router.push("/personnes");
+      router.refresh();
     }),
   );
 
@@ -184,17 +181,16 @@ export function PersonneFormDialog({
               control={form.control}
               name="sampanaIds"
               render={({ field }) => (
-                <div className="flex flex-wrap gap-2">
+                <div role="radiogroup" aria-label={t("sampana")} className="flex flex-wrap gap-2">
                   {proposes.map((s) => {
-                    const coche = field.value.includes(s.id);
+                    const coche = field.value[0] === s.id;
                     return (
                       <button
                         key={s.id}
                         type="button"
-                        aria-pressed={coche}
-                        onClick={() =>
-                          field.onChange(coche ? field.value.filter((x) => x !== s.id) : [...field.value, s.id])
-                        }
+                        role="radio"
+                        aria-checked={coche}
+                        onClick={() => field.onChange(coche ? [] : [s.id])}
                         className={cn(
                           "h-8 rounded-full border px-3 text-sm transition-colors",
                           coche ? "border-brand bg-brand-soft text-brand font-medium" : "hover:bg-muted",

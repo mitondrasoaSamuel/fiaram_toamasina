@@ -14,11 +14,12 @@ test("créer, rechercher, modifier, archiver puis restaurer une personne", async
   await dialog.getByLabel("Téléphone").fill("034 55 666 77");
   await dialog.getByLabel("Fivorimbavaka").fill("Ambohijatovo");
   await dialog.getByRole("radio", { name: "Eny" }).click();
-  await dialog.getByRole("button", { name: "Tanora" }).click();
+  await dialog.getByRole("radio", { name: "Tanora" }).click();
   await dialog.getByRole("button", { name: "Créer" }).click();
 
-  // Redirigé vers la fiche
-  await expect(page.getByRole("heading", { name: nom })).toBeVisible();
+  // Retour à la liste
+  await expect(page).toHaveURL(/\/personnes$/);
+  await expect(page.getByRole("link", { name: new RegExp(nom) })).toBeVisible();
   await expect(page.getByText("034 55 666 77")).toBeVisible();
   await expect(page.getByText("Tanora", { exact: true })).toBeVisible();
 

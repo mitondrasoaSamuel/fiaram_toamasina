@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { genererPdf, genererXlsx, montantRegistre, type Libelles, type LigneExport } from "./export";
+import { decouperLignes, genererPdf, genererXlsx, montantRegistre, type Libelles, type LigneExport } from "./export";
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -77,5 +77,15 @@ describe("exports", () => {
   it("PDF : un caractère hors WinAnsi ne fait pas échouer l'export", async () => {
     const buf = await genererPdf([ligne(1, { motif: { libelle: "Fanatitra ✝ 🙏" } })], { encaissements: 1000, decaissements: 0 }, new Map(), l);
     expect(buf.byteLength).toBeGreaterThan(500);
+  });
+
+  it("PDF: long justification text wraps instead of being cut", async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const texte = "Rhy Sam — Azo alaina ny vola rehetra amin'ny fanamarinana lava";
+    const lignes = decouperLignes(texte, font, 7.5, 70);
+    expect(lignes.length).toBeGreaterThan(1);
+    expect(lignes.join(" ")).toBe(texte);
+    expect(lignes.every((x) => !x.includes("…"))).toBe(true);
   });
 });

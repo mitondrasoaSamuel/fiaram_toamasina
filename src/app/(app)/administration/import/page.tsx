@@ -4,6 +4,8 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui-kit/page-header";
 import { Panel } from "@/components/ui-kit/panel";
+import { PaginationLiens } from "@/components/ui-kit/pagination-liens";
+import { paginerTableau, param } from "@/lib/pagination";
 import { peut } from "@/modules/auth/permissions";
 import { exigerPermissionPage } from "@/modules/auth/session";
 import { ImportAssistant } from "@/modules/administration/import/ui/import-assistant";
@@ -16,16 +18,20 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const taille = (o: number) => (o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`);
+const PAGE_SAUVEGARDES = 5;
 
-export default async function ImportPage() {
+export default async function ImportPage({ searchParams }: PageProps<"/administration/import">) {
   const u = await exigerPermissionPage("admin.import");
   const sauvegardes = peut(u.roles, "admin.sauvegardes");
-  const [t, format, fichiers, dumpOk] = await Promise.all([
+  const sp = await searchParams;
+  const [t, tc, format, fichiers, dumpOk] = await Promise.all([
     getTranslations("import"),
+    getTranslations("common"),
     getFormatter(),
     sauvegardes ? listerSauvegardes() : [],
     sauvegardes ? dossierInscriptible() : false,
   ]);
+  const page = paginerTableau(fichiers, Number(param(sp, "page")) || 1, PAGE_SAUVEGARDES);
 
   return (
     <div className="pb-8">
@@ -58,23 +64,33 @@ export default async function ImportPage() {
               {fichiers.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("aucuneSauvegarde")}</p>
               ) : (
-                <ul className="bg-card divide-y rounded-xl">
-                  {fichiers.slice(0, 30).map((f) => (
-                    <li key={f.nom} className="flex items-center gap-3 px-3.5 py-2">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-mono text-[13px]">{f.nom}</span>
-                        <span className="text-muted-foreground tabular block text-xs">
-                          {format.dateTime(f.date, { dateStyle: "full", timeStyle: "short", timeZone: "Indian/Antananarivo" })} · {taille(f.taille)}
+                <>
+                  <ul className="bg-card divide-y rounded-xl">
+                    {page.items.map((f) => (
+                      <li key={f.nom} className="flex items-center gap-3 px-3.5 py-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-mono text-[13px]">{f.nom}</span>
+                          <span className="text-muted-foreground tabular block text-xs">
+                            {format.dateTime(f.date, { dateStyle: "full", timeStyle: "short", timeZone: "Indian/Antananarivo" })} · {taille(f.taille)}
+                          </span>
                         </span>
-                      </span>
-                      <Button asChild variant="ghost" size="icon" aria-label={`${t("telecharger")} ${f.nom}`} title={t("telecharger")}>
-                        <a href={`/api/administration/sauvegardes/${encodeURIComponent(f.nom)}`} download>
-                          <Download />
-                        </a>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                        <Button asChild variant="ghost" size="icon" aria-label={`${t("telecharger")} ${f.nom}`} title={t("telecharger")}>
+                          <a href={`/api/administration/sauvegardes/${encodeURIComponent(f.nom)}`} download>
+                            <Download />
+                          </a>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                  <PaginationLiens
+                    page={page.page}
+                    pages={page.pages}
+                    total={page.total}
+                    chemin="/administration/import"
+                    params={{}}
+                    libelleTotal={tc("total", { n: page.total })}
+                  />
+                </>
               )}
             </div>
           </Panel>

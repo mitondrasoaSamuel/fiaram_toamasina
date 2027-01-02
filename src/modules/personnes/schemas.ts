@@ -23,7 +23,7 @@ export const personneSchema = z.object({
   andraikitra: texte(120),
   olomBoahosotra: z.boolean(),
   autresInfos: texte(2000),
-  sampanaIds: z.array(z.number().int().positive()).max(20),
+  sampanaIds: z.array(z.number().int().positive()).max(1),
   /** data URL : nouvelle photo ; "" : retirer ; absent : inchangée. */
   photo: z
     .string()

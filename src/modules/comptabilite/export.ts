@@ -143,6 +143,41 @@ function tronquer(texte: string, font: PDFFont, taille: number, largeur: number)
   return `${s.slice(0, fin)}…`;
 }
 
+/** Découpe un texte pour qu'il tienne dans la largeur, sans le tronquer. */
+export function decouperLignes(texte: string, font: PDFFont, taille: number, largeur: number) {
+  const s = pdfSur(texte).trim();
+  if (!s) return [] as string[];
+  const lignes: string[] = [];
+  let courante = "";
+  const ajouter = (morceau: string) => {
+    const essai = courante ? `${courante} ${morceau}` : morceau;
+    if (font.widthOfTextAtSize(essai, taille) <= largeur) {
+      courante = essai;
+      return;
+    }
+    if (courante) lignes.push(courante);
+    if (font.widthOfTextAtSize(morceau, taille) <= largeur) {
+      courante = morceau;
+      return;
+    }
+    let reste = morceau;
+    while (reste) {
+      let n = reste.length;
+      while (n > 1 && font.widthOfTextAtSize(reste.slice(0, n), taille) > largeur) n--;
+      if (n < reste.length) lignes.push(reste.slice(0, n));
+      else {
+        courante = reste;
+        return;
+      }
+      reste = reste.slice(n);
+    }
+    courante = "";
+  };
+  for (const mot of s.split(/\s+/)) ajouter(mot);
+  if (courante) lignes.push(courante);
+  return lignes;
+}
+
 /** Registre de caisse en A4 portrait, comme le cahier « Bokim-bola ». */
 export async function genererPdf(
   lignes: LigneExport[],
@@ -239,6 +274,12 @@ export async function genererPdf(
     });
   };
 
+  const ecrireLignes = (textes: string[], x: number, yHaut: number, couleur?: ReturnType<typeof rgb>) => {
+    textes.forEach((ligne, i) => {
+      page.drawText(ligne, { x: x + 3, y: yHaut - 11.5 - i * 9, size: taille, font: normal, color: couleur ?? encre });
+    });
+  };
+
   nouvellePage();
 
   const report = soldeReport(lignes);
@@ -248,32 +289,39 @@ export async function genererPdf(
   }
 
   for (const [i, o] of lignes.entries()) {
-    if (y - hLigne < marge + 24) nouvellePage();
     const couleur = o.annuleeAt ? gris : undefined;
-    ligneValeurs(
-      [
-        String(i + 1),
-        frDate(o.date),
-        String(o.numero),
-        antonyTexte(o),
-        montantRegistre(o.type === "E" ? o.montant : 0, l.montants),
-        montantRegistre(o.type === "D" ? o.montant : 0, l.montants),
-        montantRegistre(o.soldeApres, l.montants),
-      ],
-      { couleur, fond: i % 2 === 1 },
-    );
+    const antony = decouperLignes(antonyTexte(o), normal, taille, cols[3]!.w - 6);
+    const img = images.get(o.id);
+    const hSig = hLigne - 4;
+    const wSig = img ? Math.min(40, (img.width / img.height) * hSig) : 0;
+    const fanam = decouperLignes(fanamarinanaTexte(o, l), normal, taille, cols[7]!.w - 6 - (wSig ? wSig + 4 : 0));
+    const h = Math.max(hLigne, Math.max(antony.length, fanam.length, 1) * 9 + 8);
+    if (y - h < marge + 24) nouvellePage();
+    if (i % 2 === 1) page.drawRectangle({ x: marge, y: y - h, width: largeur, height: h, color: rgb(0.96, 0.97, 0.98) });
+    cadre(y, h);
+    const valeurs = [
+      String(i + 1),
+      frDate(o.date),
+      String(o.numero),
+      "",
+      montantRegistre(o.type === "E" ? o.montant : 0, l.montants),
+      montantRegistre(o.type === "D" ? o.montant : 0, l.montants),
+      montantRegistre(o.soldeApres, l.montants),
+    ];
+    valeurs.forEach((v, k) => {
+      const col = cols[k]!;
+      if (v) ecrire(page, v, xCol[k]!, y - 11.5, col.w, { droite: col.droite, centre: col.centre, couleur });
+    });
+    ecrireLignes(antony, xCol[3]!, y, couleur);
     const xf0 = xCol[7]!;
     let xf = xf0;
-    const img = images.get(o.id);
     if (img) {
-      const h = hLigne - 4;
-      const w = Math.min(40, (img.width / img.height) * h);
-      page.drawImage(img, { x: xf + 3, y: y - hLigne + 2, width: w, height: h });
-      xf += w + 4;
+      page.drawImage(img, { x: xf + 3, y: y - hSig - 2, width: wSig, height: hSig });
+      xf += wSig + 4;
     }
-    ecrire(page, fanamarinanaTexte(o, l), xf, y - 11.5, cols[7]!.w - (xf - xf0), { couleur: o.annuleeAt ? rgb(0.7, 0.15, 0.15) : couleur });
+    ecrireLignes(fanam, xf, y, o.annuleeAt ? rgb(0.7, 0.15, 0.15) : couleur);
     if (o.annuleeAt) page.drawLine({ start: { x: marge + 2, y: y - 9 }, end: { x: xf0 - 2, y: y - 9 }, thickness: 0.5, color: gris });
-    y -= hLigne;
+    y -= h;
   }
 
   // Total, puis les signatures (comme au bas du registre papier).

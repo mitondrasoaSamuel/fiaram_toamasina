@@ -17,3 +17,6 @@ Numéros déjà pris non cliquables, versement en caisse avec signature, statist
 
 ### 2027-01-01
 Temps réel par WebSocket et navigation plus immédiate : les écrans se mettent à jour sans rechargement, et le menu ouvre la page tout de suite.
+
+### 2027-01-02
+Un seul sampana par personne, retour à la liste après création, pagination des sauvegardes, et texte complet dans le registre PDF.
